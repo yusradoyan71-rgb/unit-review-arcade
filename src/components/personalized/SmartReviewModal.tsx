@@ -10,11 +10,12 @@
  * - Automatically tracks mistake correction and awards practice XP
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { usePersonalizedLearning } from '../../context/PersonalizedLearningContext';
 import { sounds } from '../../services/soundEffects';
 import { ExplanationService } from '../../services/explanationService';
+import { scrambleSentenceWords } from '../../utils/sentenceScrambler';
 import type { 
   MultipleChoiceQuestion, 
   SentenceBuilderQuestion, 
@@ -54,8 +55,32 @@ export const SmartReviewModal: React.FC = () => {
   const [isAnswered, setIsAnswered] = useState(false);
   const [isCorrect, setIsCorrect] = useState(false);
 
-  // Sentence Builder state
-  const [selectedWords, setSelectedWords] = useState<string[]>([]);
+  // Sentence Builder state with guaranteed non-identical scrambler and stable slots
+  const [sentencePoolTiles, setSentencePoolTiles] = useState<Array<{ id: string; word: string }>>([]);
+  const [sentenceSelectedTiles, setSentenceSelectedTiles] = useState<Array<{ id: string; word: string }>>([]);
+
+  useEffect(() => {
+    if (!isSmartReviewModalOpen || !activeReviewSession) return;
+    const sessionQuestions = activeReviewSession.questions || [];
+    const q = sessionQuestions[currentIndex];
+    const meta = (activeReviewSession.questionMetadata || [])[currentIndex] || {};
+    if (meta.gameType === 'sentence_builder' && q) {
+      const sq = q as SentenceBuilderQuestion;
+      const sourceWords = (sq.scrambledWords && sq.scrambledWords.length > 0)
+        ? sq.scrambledWords
+        : (sq.correctSentence || '').trim().split(/\s+/).filter(Boolean);
+      const alts = [
+        ...(sq.acceptedAnswers || []),
+        ...(sq.alternativeValidSentences || []),
+      ];
+      const scrambled = scrambleSentenceWords(sourceWords, sq.correctSentence, alts);
+      setSentencePoolTiles(scrambled.map((w, idx) => ({ id: `sr-${idx}-${w}-${Date.now()}`, word: w })));
+      setSentenceSelectedTiles([]);
+    } else {
+      setSentencePoolTiles([]);
+      setSentenceSelectedTiles([]);
+    }
+  }, [currentIndex, isSmartReviewModalOpen, activeReviewSession]);
 
   if (!isSmartReviewModalOpen || !activeReviewSession) return null;
 
@@ -173,19 +198,32 @@ export const SmartReviewModal: React.FC = () => {
   };
 
   // Sentence Builder handlers
-  const handlePickWord = (w: string) => {
+  const handlePickWord = (tile: { id: string; word: string }) => {
+    if (isAnswered) return;
+    if (sentenceSelectedTiles.some((t) => t.id === tile.id)) return;
+    sounds.playTap();
+    setSentenceSelectedTiles((prev) => [...prev, tile]);
+  };
+
+  const handleUnpickWord = (tile: { id: string; word: string }) => {
     if (isAnswered) return;
     sounds.playTap();
-    setSelectedWords((prev) => [...prev, w]);
+    setSentenceSelectedTiles((prev) => prev.filter((t) => t.id !== tile.id));
   };
 
   const handleCheckSentence = async () => {
     if (isAnswered || !sentenceQ) return;
     sounds.playTap();
 
-    const constructed = selectedWords.join(' ').trim().toLowerCase().replace(/[^a-z0-9 ]/g, '');
+    const constructedText = sentenceSelectedTiles.map((t) => t.word).join(' ').trim();
+    const constructed = constructedText.toLowerCase().replace(/[^a-z0-9 ]/g, '');
     const target = sentenceQ.correctSentence.trim().toLowerCase().replace(/[^a-z0-9 ]/g, '');
-    const answeredCorrectly = constructed === target;
+    const alts = [
+      ...(sentenceQ.acceptedAnswers || []),
+      ...(sentenceQ.alternativeValidSentences || []),
+    ].map((a) => a.trim().toLowerCase().replace(/[^a-z0-9 ]/g, ''));
+
+    const answeredCorrectly = constructed === target || alts.includes(constructed);
 
     setIsCorrect(answeredCorrectly);
     setIsAnswered(true);
@@ -200,7 +238,7 @@ export const SmartReviewModal: React.FC = () => {
           currentMeta.activityId,
           currentMeta.unitId,
           true,
-          selectedWords.join(' '),
+          constructedText,
           sentenceQ.correctSentence,
           sentenceQ.prompt
         );
@@ -213,7 +251,7 @@ export const SmartReviewModal: React.FC = () => {
           currentMeta.activityId,
           currentMeta.unitId,
           false,
-          selectedWords.join(' '),
+          constructedText,
           sentenceQ.correctSentence,
           sentenceQ.prompt
         );
@@ -230,7 +268,7 @@ export const SmartReviewModal: React.FC = () => {
       setIsCorrect(false);
       setSelectedIdx(null);
       setSelectedBool(null);
-      setSelectedWords([]);
+      setSentenceSelectedTiles([]);
     } else {
       sounds.playSuccess();
       completeSmartReviewSession(
@@ -272,7 +310,7 @@ export const SmartReviewModal: React.FC = () => {
       setIsCorrect(false);
       setSelectedIdx(null);
       setSelectedBool(null);
-      setSelectedWords([]);
+      setSentenceSelectedTiles([]);
     } else {
       // Completed!
       sounds.playSuccess();
@@ -295,7 +333,7 @@ export const SmartReviewModal: React.FC = () => {
     setIsCorrect(false);
     setSelectedIdx(null);
     setSelectedBool(null);
-    setSelectedWords([]);
+    setSentenceSelectedTiles([]);
   };
 
   // Completion Screen
@@ -502,35 +540,50 @@ export const SmartReviewModal: React.FC = () => {
           ) : gameType === 'sentence_builder' && sentenceQ ? (
             <div className="space-y-4">
               <div className="min-h-[50px] p-3 rounded-2xl bg-slate-50 border-2 border-dashed border-indigo-300 flex flex-wrap gap-2">
-                {selectedWords.length === 0 ? (
-                  <span className="text-xs text-slate-400 italic">Tap words below to form sentence...</span>
+                {sentenceSelectedTiles.length === 0 ? (
+                  <span className="text-xs text-slate-400 italic select-none">Tap words below to form sentence...</span>
                 ) : (
-                  selectedWords.map((w, idx) => (
-                    <span key={idx} className="px-3 py-1 rounded-xl bg-indigo-600 text-white text-xs font-bold">
-                      {w}
-                    </span>
+                  sentenceSelectedTiles.map((tile) => (
+                    <button
+                      key={tile.id}
+                      type="button"
+                      disabled={isAnswered}
+                      onClick={() => handleUnpickWord(tile)}
+                      className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-rose-600 text-white text-xs font-bold transition-colors duration-150 cursor-pointer shadow-xs"
+                      title="Click to remove"
+                    >
+                      {tile.word}
+                    </button>
                   ))
                 )}
               </div>
 
               <div className="flex flex-wrap gap-2">
-                {(sentenceQ.scrambledWords || []).map((w, idx) => (
-                  <button
-                    key={idx}
-                    disabled={isAnswered}
-                    onClick={() => handlePickWord(w)}
-                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-bold text-slate-800 transition-colors shadow-xs"
-                  >
-                    {w}
-                  </button>
-                ))}
+                {sentencePoolTiles.map((tile) => {
+                  const isSelected = sentenceSelectedTiles.some((t) => t.id === tile.id);
+                  return (
+                    <button
+                      key={tile.id}
+                      type="button"
+                      disabled={isSelected || isAnswered}
+                      onClick={() => handlePickWord(tile)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors duration-150 select-none ${
+                        isSelected
+                          ? 'bg-slate-100/70 border-dashed border-slate-300 text-slate-300 shadow-none cursor-default'
+                          : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-800 shadow-xs cursor-pointer active:bg-slate-300'
+                      }`}
+                    >
+                      {tile.word}
+                    </button>
+                  );
+                })}
               </div>
 
               {!isAnswered && (
                 <button
-                  disabled={selectedWords.length === 0}
+                  disabled={sentenceSelectedTiles.length === 0}
                   onClick={handleCheckSentence}
-                  className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all"
+                  className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
                 >
                   Check Sentence
                 </button>

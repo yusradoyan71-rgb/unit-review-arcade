@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import type { Activity, SentenceBuilderQuestion } from '../../types/schema';
-import { motion } from 'framer-motion';
 import { sounds } from '../../services/soundEffects';
 import { useGameTracking } from '../../context/GameTrackingContext';
 import { GameResultsModal } from './GameResultsModal';
 import { ClassroomScoreboard } from './ClassroomScoreboard';
 import { AudioPromptPlayer } from '../common/AudioPromptPlayer';
+import { scrambleSentenceWords } from '../../utils/sentenceScrambler';
 import { 
   ArrowLeft, 
   RotateCcw, 
@@ -63,12 +63,23 @@ export const SentenceBuilderGame: React.FC<SentenceBuilderGameProps> = ({ activi
 
   const currentSentence = sentences[currentIndex];
 
-  // Initialize current sentence words
+  // Initialize current sentence words with guaranteed non-identical scrambling
   useEffect(() => {
     if (!currentSentence) return;
 
-    const tiles: Tile[] = currentSentence.scrambledWords.map((word, i) => ({
-      id: `${word}-${i}-${Date.now()}`,
+    const sourceWords = (currentSentence.scrambledWords && currentSentence.scrambledWords.length > 0)
+      ? currentSentence.scrambledWords
+      : currentSentence.correctSentence.trim().split(/\s+/).filter(Boolean);
+
+    const alts = [
+      ...(currentSentence.acceptedAnswers || []),
+      ...(currentSentence.alternativeValidSentences || []),
+    ];
+
+    const scrambled = scrambleSentenceWords(sourceWords, currentSentence.correctSentence, alts);
+
+    const tiles: Tile[] = scrambled.map((word, i) => ({
+      id: `${word}-${i}-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       word,
     }));
 
@@ -79,33 +90,26 @@ export const SentenceBuilderGame: React.FC<SentenceBuilderGameProps> = ({ activi
     setIsRevealed(false);
   }, [currentIndex, currentSentence]);
 
-  // Click word in Bank -> Move to Selected Tray
+  // Click word in Bank -> Place in Selected Tray without removing from Bank DOM (maintains layout stability)
   const handleSelectWord = (tile: Tile) => {
     if (isAnswerChecked || isRevealed) return;
     const hasAudio = currentSentence.hasAudio || Boolean((currentSentence as unknown as { speechText?: string }).speechText || (currentSentence as unknown as { audioUrl?: string }).audioUrl);
     if (hasAudio && !isAudioAvailable) return;
+    if (selectedTiles.some((t) => t.id === tile.id)) return;
     sounds.playTap();
-    setBankTiles((prev) => prev.filter((t) => t.id !== tile.id));
     setSelectedTiles((prev) => [...prev, tile]);
   };
 
-  // Click word in Selected Tray -> Move back to Bank
+  // Click word in Selected Tray -> Remove from Tray (reactivates in Bank without moving other tiles)
   const handleUnselectWord = (tile: Tile) => {
     if (isAnswerChecked || isRevealed) return;
     sounds.playTap();
     setSelectedTiles((prev) => prev.filter((t) => t.id !== tile.id));
-    setBankTiles((prev) => [...prev, tile]);
   };
 
-  // Reset Tray
+  // Reset Tray: clears placed words and restores all tiles in word bank
   const handleReset = () => {
     sounds.playTap();
-    if (!currentSentence) return;
-    const tiles: Tile[] = currentSentence.scrambledWords.map((word, i) => ({
-      id: `${word}-${i}-${Date.now()}`,
-      word,
-    }));
-    setBankTiles(tiles);
     setSelectedTiles([]);
     setIsAnswerChecked(false);
     setIsCorrect(false);
@@ -275,45 +279,54 @@ export const SentenceBuilderGame: React.FC<SentenceBuilderGameProps> = ({ activi
       {/* Sentence Assembly Drop Area */}
       <div className="mb-6 p-6 sm:p-8 rounded-3xl bg-white/95 border-2 border-dashed border-indigo-200 min-h-[140px] flex flex-wrap items-center gap-2.5 shadow-sm">
         {selectedTiles.length === 0 ? (
-          <span className="text-slate-400 text-sm sm:text-base italic mx-auto">
+          <span className="text-slate-400 text-sm sm:text-base italic mx-auto select-none">
             Tap words from the word bank below to place them here...
           </span>
         ) : (
           selectedTiles.map((tile) => (
-            <motion.button
+            <button
               key={tile.id}
-              layout
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.8, opacity: 0 }}
+              type="button"
+              disabled={isAnswerChecked || isRevealed}
               onClick={() => handleUnselectWord(tile)}
-              className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-base sm:text-lg shadow-md shadow-indigo-600/30 transition-all hover:scale-105 active:scale-95"
+              className="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-90 text-white font-bold text-base sm:text-lg shadow-sm border border-indigo-500 transition-colors duration-150 cursor-pointer disabled:cursor-default"
+              title="Click to return word to bank"
             >
               {tile.word}
-            </motion.button>
+            </button>
           ))
         )}
       </div>
 
       {/* Scrambled Word Bank */}
       <div className="mb-6 p-6 rounded-3xl bg-sky-50/70 border-2 border-sky-100 shadow-sm">
-        <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-3">
-          Word Bank:
-        </span>
+        <div className="flex items-center justify-between mb-3">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+            Word Bank:
+          </span>
+          <span className="text-xs text-slate-400 font-medium">
+            {selectedTiles.length} of {bankTiles.length} placed
+          </span>
+        </div>
         <div className="flex flex-wrap gap-2.5 min-h-[80px] items-center">
-          {bankTiles.map((tile) => (
-            <motion.button
-              key={tile.id}
-              layout
-              onClick={() => handleSelectWord(tile)}
-              className="px-4 py-2.5 rounded-2xl bg-white hover:bg-sky-50 text-slate-800 font-bold text-base sm:text-lg border-2 border-slate-200 hover:border-sky-300 shadow-xs transition-all hover:scale-105 active:scale-95"
-            >
-              {tile.word}
-            </motion.button>
-          ))}
-          {bankTiles.length === 0 && (
-            <span className="text-slate-400 text-xs italic">All words placed. Ready to check!</span>
-          )}
+          {bankTiles.map((tile) => {
+            const isSelected = selectedTiles.some((t) => t.id === tile.id);
+            return (
+              <button
+                key={tile.id}
+                type="button"
+                disabled={isSelected || isAnswerChecked || isRevealed}
+                onClick={() => handleSelectWord(tile)}
+                className={`px-4 py-2.5 rounded-2xl font-bold text-base sm:text-lg border-2 transition-colors duration-150 select-none ${
+                  isSelected
+                    ? 'bg-slate-100/70 border-dashed border-slate-300 text-slate-300 shadow-none cursor-default'
+                    : 'bg-white hover:bg-sky-50 text-slate-800 border-slate-200 hover:border-sky-300 shadow-xs cursor-pointer active:bg-sky-100'
+                }`}
+              >
+                {tile.word}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -325,7 +338,7 @@ export const SentenceBuilderGame: React.FC<SentenceBuilderGameProps> = ({ activi
               <button
                 onClick={handleCheckAnswer}
                 disabled={selectedTiles.length === 0}
-                className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 text-white font-bold text-base shadow-lg shadow-amber-500/20 hover:scale-105 active:scale-95 transition-all"
+                className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 text-white font-bold text-base shadow-lg shadow-amber-500/20 hover:brightness-105 active:brightness-95 transition-all cursor-pointer disabled:cursor-default"
               >
                 Check Answer
               </button>
@@ -372,7 +385,7 @@ export const SentenceBuilderGame: React.FC<SentenceBuilderGameProps> = ({ activi
         {isAnswerChecked && (
           <button
             onClick={handleNext}
-            className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-base shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 hover:scale-105 active:scale-95 transition-all"
+            className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-base shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 hover:brightness-105 active:brightness-95 transition-all cursor-pointer"
           >
             <span>{currentIndex + 1 < sentences.length ? 'Next Sentence' : 'View Results'}</span>
             <ChevronRight className="w-5 h-5" />

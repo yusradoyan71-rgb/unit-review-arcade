@@ -20,6 +20,7 @@ import {
   Gamepad2,
 } from 'lucide-react';
 import type { QuestionBankItem } from '../../../../types/questionBank';
+import { scrambleSentenceWords } from '../../../../utils/sentenceScrambler';
 
 interface QuestionPreviewModalProps {
   isOpen: boolean;
@@ -39,7 +40,7 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
   const [isAnswerRevealed, setIsAnswerRevealed] = useState<boolean>(false);
 
   // Sentence Builder Simulation State
-  const [placedWords, setPlacedWords] = useState<string[]>([]);
+  const [placedWords, setPlacedWords] = useState<Array<{ id: number; word: string }>>([]);
   const [availableWords, setAvailableWords] = useState<Array<{ id: number; word: string }>>([]);
   const [sentenceResult, setSentenceResult] = useState<'correct' | 'incorrect' | null>(null);
 
@@ -56,8 +57,10 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
     setSentenceResult(null);
 
     if (question.questionType === 'sentence_builder') {
-      const words = question.payload.scrambledWords || question.prompt.split(' ');
-      setAvailableWords(words.map((w, idx) => ({ id: idx, word: w })));
+      const sourceWords = question.payload.scrambledWords || question.payload.correctSentence?.split(/\s+/) || question.prompt.split(' ');
+      const alts = question.payload.acceptedAnswers || [];
+      const scrambled = scrambleSentenceWords(sourceWords, question.payload.correctSentence, alts);
+      setAvailableWords(scrambled.map((w, idx) => ({ id: idx, word: w })));
       setPlacedWords([]);
     }
   }, [question, isOpen]);
@@ -71,27 +74,23 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
     setSentenceResult(null);
 
     if (question.questionType === 'sentence_builder') {
-      const words = question.payload.scrambledWords || question.prompt.split(' ');
-      setAvailableWords(words.map((w, idx) => ({ id: idx, word: w })));
       setPlacedWords([]);
     }
   };
 
   const handleSentenceWordClick = (wordObj: { id: number; word: string }) => {
-    setAvailableWords((prev) => prev.filter((item) => item.id !== wordObj.id));
-    setPlacedWords((prev) => [...prev, wordObj.word]);
+    if (placedWords.some((p) => p.id === wordObj.id)) return;
+    setPlacedWords((prev) => [...prev, wordObj]);
     setSentenceResult(null);
   };
 
-  const handlePlacedWordRemove = (index: number) => {
-    const word = placedWords[index];
-    setPlacedWords((prev) => prev.filter((_, i) => i !== index));
-    setAvailableWords((prev) => [...prev, { id: Date.now() + index, word }]);
+  const handlePlacedWordRemove = (wordObj: { id: number; word: string }) => {
+    setPlacedWords((prev) => prev.filter((item) => item.id !== wordObj.id));
     setSentenceResult(null);
   };
 
   const handleCheckSentence = () => {
-    const assembled = placedWords.join(' ').trim();
+    const assembled = placedWords.map((p) => p.word).join(' ').trim();
     const target = (question.payload.correctSentence || '').trim();
     const accepted = question.payload.acceptedAnswers || [];
 
@@ -298,19 +297,19 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
                   </span>
                   <div className="min-h-16 p-3 rounded-2xl bg-purple-50/60 border-2 border-dashed border-purple-300 flex flex-wrap gap-2 items-center">
                     {placedWords.length === 0 ? (
-                      <span className="text-xs text-purple-400 font-medium italic">
+                      <span className="text-xs text-purple-400 font-medium italic select-none">
                         Tap word chips below to build the sentence...
                       </span>
                     ) : (
-                      placedWords.map((word, idx) => (
+                      placedWords.map((item) => (
                         <button
-                          key={idx}
+                          key={item.id}
                           type="button"
-                          onClick={() => handlePlacedWordRemove(idx)}
-                          className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-xs transition-transform active:scale-95"
+                          onClick={() => handlePlacedWordRemove(item)}
+                          className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-rose-600 text-white font-bold text-xs shadow-xs transition-colors duration-150 cursor-pointer"
                           title="Click to remove"
                         >
-                          {word}
+                          {item.word}
                         </button>
                       ))
                     )}
@@ -322,16 +321,24 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
                     Available Word Bank:
                   </span>
                   <div className="flex flex-wrap gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-200">
-                    {availableWords.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleSentenceWordClick(item)}
-                        className="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-slate-300 text-slate-800 font-medium text-xs shadow-2xs transition-all active:scale-95"
-                      >
-                        {item.word}
-                      </button>
-                    ))}
+                    {availableWords.map((item) => {
+                      const isPlaced = placedWords.some((p) => p.id === item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={isPlaced}
+                          onClick={() => handleSentenceWordClick(item)}
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors duration-150 select-none ${
+                            isPlaced
+                              ? 'bg-slate-100/70 border-dashed border-slate-300 text-slate-300 shadow-none cursor-default'
+                              : 'bg-white hover:bg-indigo-50 border-slate-300 text-slate-800 shadow-2xs cursor-pointer'
+                          }`}
+                        >
+                          {item.word}
+                        </button>
+                      );
+                    })}
                     {availableWords.length === 0 && (
                       <span className="text-xs text-slate-400 italic">All words used.</span>
                     )}

@@ -7,7 +7,7 @@
  * missed question with instant pedagogical feedback and correction tracking.
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useArcade } from '../../context/ArcadeContext';
 import { usePersonalizedLearning } from '../../context/PersonalizedLearningContext';
@@ -15,6 +15,7 @@ import { sounds } from '../../services/soundEffects';
 import { ExplanationService } from '../../services/explanationService';
 import { PersonalizedLearningService } from '../../services/personalizedLearningService';
 import { shuffleQuestionOptions } from '../../utils/shuffle';
+import { scrambleSentenceWords } from '../../utils/sentenceScrambler';
 import type { StudentMistakeRecord } from '../../types/personalizedLearning';
 import type { 
   MultipleChoiceQuestion, 
@@ -69,11 +70,28 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [selectedBool, setSelectedBool] = useState<boolean | null>(null);
 
-  // Sentence Builder state
+  // Sentence Builder state with guaranteed non-identical scrambler and stable slots
   const sentenceQ = question as SentenceBuilderQuestion | undefined;
-  const scrambled = sentenceQ?.scrambledWords || [];
-  const [selectedWords, setSelectedWords] = useState<string[]>([]);
-  const [availableWords, setAvailableWords] = useState<string[]>(scrambled);
+  const initialSentenceTiles = useMemo(() => {
+    if (!sentenceQ) return [];
+    const sourceWords = (sentenceQ.scrambledWords && sentenceQ.scrambledWords.length > 0)
+      ? sentenceQ.scrambledWords
+      : (sentenceQ.correctSentence || mistake.correctAnswer).trim().split(/\s+/).filter(Boolean);
+    const alts = [
+      ...(sentenceQ.acceptedAnswers || []),
+      ...(sentenceQ.alternativeValidSentences || []),
+    ];
+    const scrambled = scrambleSentenceWords(sourceWords, sentenceQ.correctSentence || mistake.correctAnswer, alts);
+    return scrambled.map((word, idx) => ({ id: `retry-${idx}-${word}-${Date.now()}`, word }));
+  }, [sentenceQ, mistake.correctAnswer]);
+
+  const [poolTiles, setPoolTiles] = useState<Array<{ id: string; word: string }>>([]);
+  const [selectedTiles, setSelectedTiles] = useState<Array<{ id: string; word: string }>>([]);
+
+  useEffect(() => {
+    setPoolTiles(initialSentenceTiles);
+    setSelectedTiles([]);
+  }, [initialSentenceTiles]);
 
   // Resolution state
   const [isAnswered, setIsAnswered] = useState(false);
@@ -163,18 +181,17 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
   };
 
   // Sentence Builder helpers
-  const handlePickWord = (word: string, index: number) => {
+  const handlePickWord = (tile: { id: string; word: string }) => {
     if (isAnswered) return;
+    if (selectedTiles.some((t) => t.id === tile.id)) return;
     sounds.playTap();
-    setSelectedWords((prev) => [...prev, word]);
-    setAvailableWords((prev) => prev.filter((_, idx) => idx !== index));
+    setSelectedTiles((prev) => [...prev, tile]);
   };
 
-  const handleRemoveWord = (word: string, index: number) => {
+  const handleRemoveWord = (tile: { id: string; word: string }) => {
     if (isAnswered) return;
     sounds.playTap();
-    setSelectedWords((prev) => prev.filter((_, idx) => idx !== index));
-    setAvailableWords((prev) => [...prev, word]);
+    setSelectedTiles((prev) => prev.filter((t) => t.id !== tile.id));
   };
 
   const handleCheckSentence = async () => {
@@ -182,11 +199,16 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
     sounds.playTap();
     setIsSubmitting(true);
 
-    const constructed = selectedWords.join(' ').trim();
+    const constructed = selectedTiles.map((t) => t.word).join(' ').trim();
     const cleanConstructed = constructed.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
     const cleanTarget = (sentenceQ?.correctSentence || mistake.correctAnswer).toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
 
-    const answeredCorrectly = cleanConstructed === cleanTarget;
+    const alts = [
+      ...(sentenceQ?.acceptedAnswers || []),
+      ...(sentenceQ?.alternativeValidSentences || []),
+    ].map((a) => a.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim());
+
+    const answeredCorrectly = cleanConstructed === cleanTarget || alts.includes(cleanConstructed);
     setIsCorrect(answeredCorrectly);
     setIsAnswered(true);
 
@@ -218,10 +240,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
     setIsCorrect(false);
     setSelectedIdx(null);
     setSelectedBool(null);
-    if (sentenceQ?.scrambledWords) {
-      setAvailableWords(sentenceQ.scrambledWords);
-      setSelectedWords([]);
-    }
+    setSelectedTiles([]);
   };
 
   // Render options for multiple choice
@@ -300,19 +319,21 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
             <div className="space-y-4">
               {/* Construction Area */}
               <div className="min-h-[60px] p-4 rounded-2xl bg-slate-50 border-2 border-dashed border-indigo-300 flex flex-wrap items-center gap-2">
-                {selectedWords.length === 0 ? (
-                  <span className="text-xs text-slate-400 font-medium italic">
+                {selectedTiles.length === 0 ? (
+                  <span className="text-xs text-slate-400 font-medium italic select-none">
                     Tap word tiles below to build the correct sentence...
                   </span>
                 ) : (
-                  selectedWords.map((w, idx) => (
+                  selectedTiles.map((tile) => (
                     <button
-                      key={`selected-${idx}`}
+                      key={tile.id}
+                      type="button"
                       disabled={isAnswered}
-                      onClick={() => handleRemoveWord(w, idx)}
-                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm transition-all shadow-xs"
+                      onClick={() => handleRemoveWord(tile)}
+                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-rose-600 text-white font-bold text-xs sm:text-sm transition-colors duration-150 shadow-xs cursor-pointer"
+                      title="Click to remove"
                     >
-                      {w}
+                      {tile.word}
                     </button>
                   ))
                 )}
@@ -320,23 +341,31 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
 
               {/* Scrambled Word Pool */}
               <div className="flex flex-wrap gap-2 pt-1">
-                {availableWords.map((w, idx) => (
-                  <button
-                    key={`pool-${idx}`}
-                    disabled={isAnswered}
-                    onClick={() => handlePickWord(w, idx)}
-                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 font-bold text-xs sm:text-sm transition-all shadow-xs hover:scale-105"
-                  >
-                    {w}
-                  </button>
-                ))}
+                {poolTiles.map((tile) => {
+                  const isSelected = selectedTiles.some((t) => t.id === tile.id);
+                  return (
+                    <button
+                      key={tile.id}
+                      type="button"
+                      disabled={isSelected || isAnswered}
+                      onClick={() => handlePickWord(tile)}
+                      className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-colors duration-150 select-none ${
+                        isSelected
+                          ? 'bg-slate-100/70 border-dashed border-slate-300 text-slate-300 shadow-none cursor-default'
+                          : 'bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-800 shadow-xs cursor-pointer active:bg-slate-300'
+                      }`}
+                    >
+                      {tile.word}
+                    </button>
+                  );
+                })}
               </div>
 
               {!isAnswered && (
                 <button
-                  disabled={selectedWords.length === 0}
+                  disabled={selectedTiles.length === 0}
                   onClick={handleCheckSentence}
-                  className="w-full mt-3 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all"
+                  className="w-full mt-3 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all cursor-pointer"
                 >
                   Check Sentence
                 </button>

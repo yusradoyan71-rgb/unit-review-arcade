@@ -21,6 +21,7 @@ import type {
 } from '../types/questionBank';
 import type { GameType, GradeId } from '../types/schema';
 import { determineCompatibleGameTypes } from './questionBankCompat';
+import { scrambleSentenceWords } from './sentenceScrambler';
 
 export interface ImportRowValidationResult {
   rowIndex: number;              // 1-based row number in the spreadsheet
@@ -378,6 +379,9 @@ export function validateSingleRow(
       // Auto-tokenize from correct sentence
       scrambled = correctSentence.split(/\s+/).filter((w) => w.length > 0);
       warnings.push('Scrambled words were automatically generated from the correct sentence.');
+    }
+    if (scrambled.length >= 2 && correctSentence) {
+      scrambled = scrambleSentenceWords(scrambled, correctSentence);
     }
     payload.scrambledWords = scrambled;
     correctAnswerPreview = correctSentence;

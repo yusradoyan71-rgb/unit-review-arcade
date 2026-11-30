@@ -36,6 +36,7 @@ import type {
 } from '../../../../types/questionBank';
 import type { GameType, GradeId } from '../../../../types/schema';
 import { determineCompatibleGameTypes } from '../../../../utils/questionBankCompat';
+import { scrambleSentenceWords } from '../../../../utils/sentenceScrambler';
 
 interface QuestionEditorModalProps {
   isOpen: boolean;
@@ -186,12 +187,12 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
     setAssignedGames(determineCompatibleGameTypes(newType));
   };
 
-  // Helper for sentence builder auto-split
+  // Helper for sentence builder auto-split with guaranteed non-identical scrambling
   const handleAutoScramble = () => {
     if (!correctSentence.trim()) return;
     const words = correctSentence.trim().split(/\s+/).map((w) => w.trim()).filter(Boolean);
-    // Shuffle words
-    const shuffled = [...words].sort(() => Math.random() - 0.5);
+    const alts = alternativeAnswersStr.split('\n').map((a) => a.trim()).filter(Boolean);
+    const shuffled = scrambleSentenceWords(words, correctSentence, alts);
     setScrambledWords(shuffled);
   };
 
@@ -284,15 +285,17 @@ export const QuestionEditorModal: React.FC<QuestionEditorModalProps> = ({
         setValidationError('Please provide the complete correct sentence.');
         return;
       }
-      const words = (scrambledWords.length > 0 ? scrambledWords : correctSentence.trim().split(/\s+/))
+      const rawWords = (scrambledWords.length > 0 ? scrambledWords : correctSentence.trim().split(/\s+/))
         .map((w) => w.trim())
         .filter(Boolean);
-      payload.correctSentence = correctSentence.trim();
-      payload.scrambledWords = words;
-      payload.acceptedAnswers = alternativeAnswersStr
+      const alts = alternativeAnswersStr
         .split('\n')
         .map((a) => a.trim())
         .filter(Boolean);
+      const words = scrambleSentenceWords(rawWords, correctSentence, alts);
+      payload.correctSentence = correctSentence.trim();
+      payload.scrambledWords = words;
+      payload.acceptedAnswers = alts;
       answerPreview = correctSentence.trim();
     } else if (questionType === 'true_false') {
       payload.isTrue = isTrue;

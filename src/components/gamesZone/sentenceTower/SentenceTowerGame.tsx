@@ -9,6 +9,7 @@ import type {
 import { getQuestionsForGame } from '../../../data/gamesZone';
 import { GamesZoneService } from '../../../services/gamesZoneService';
 import { sounds } from '../../../services/soundEffects';
+import { scrambleSentenceWords } from '../../../utils/sentenceScrambler';
 
 interface SentenceTowerGameProps {
   gradeId: GradeId;
@@ -75,15 +76,15 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
     startTimeRef.current = Date.now();
   }, [gradeId, difficulty, studentNumber]);
 
-  // Set up word blocks for current question with runtime block scrambling
+  // Set up word blocks for current question with runtime guaranteed non-identical scrambling
   const loadQuestionBlocks = useCallback((q: SentenceTowerItem) => {
     if (!q) return;
-    const wordsCopy = [...q.scrambledWords];
-    for (let i = wordsCopy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [wordsCopy[i], wordsCopy[j]] = [wordsCopy[j], wordsCopy[i]];
-    }
-    const blocks = wordsCopy.map((word, idx) => ({
+    const scrambled = scrambleSentenceWords(
+      q.scrambledWords,
+      q.correctSentence,
+      q.alternativeSentences
+    );
+    const blocks = scrambled.map((word, idx) => ({
       id: `word_${idx}_${word}_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
       text: word,
     }));
@@ -137,27 +138,26 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
     [questions.length, studentNumber, difficulty, studentClass, gradeId, onComplete]
   );
 
-  // Move word from available to placed
+  // Move word from available to placed without removing from container (maintains visual stability)
   const handlePlaceWord = (wordObj: { id: string; text: string }) => {
     if (isPaused || feedback) return;
-    setAvailableWords((prev) => prev.filter((w) => w.id !== wordObj.id));
+    if (placedWords.some((w) => w.id === wordObj.id)) return;
+    if (!isMuted) sounds.playTap();
     setPlacedWords((prev) => [...prev, wordObj]);
   };
 
-  // Move word back from placed to available
+  // Move word back from placed to available (reactivates in available without moving other blocks)
   const handleRemoveWord = (wordObj: { id: string; text: string }) => {
     if (isPaused || feedback) return;
+    if (!isMuted) sounds.playTap();
     setPlacedWords((prev) => prev.filter((w) => w.id !== wordObj.id));
-    setAvailableWords((prev) => [...prev, wordObj]);
   };
 
-  // Reset all words for current question
+  // Reset all words for current question (clears placed tray, reactivating all available bricks)
   const handleResetBlocks = () => {
     if (isPaused || feedback) return;
-    const currentQ = questions[currentIndex];
-    if (currentQ) {
-      loadQuestionBlocks(currentQ);
-    }
+    if (!isMuted) sounds.playTap();
+    setPlacedWords([]);
   };
 
   // Check sentence submission
@@ -363,7 +363,7 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
           {/* Placed Words Slots Area */}
           <div className="min-h-[100px] p-4 rounded-2xl bg-slate-900/80 border-2 border-dashed border-emerald-500/40 flex flex-wrap items-center justify-center gap-2">
             {placedWords.length === 0 ? (
-              <span className="text-xs text-slate-500 font-semibold italic">
+              <span className="text-xs text-slate-500 font-semibold italic select-none">
                 Tap words below to place them here in order
               </span>
             ) : (
@@ -372,7 +372,7 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
                   key={wordObj.id}
                   type="button"
                   onClick={() => handleRemoveWord(wordObj)}
-                  className="px-4 py-2.5 rounded-xl font-black text-sm md:text-base bg-gradient-to-r from-emerald-600 to-green-600 text-white border border-emerald-400 shadow-md hover:brightness-110 active:scale-95 transition-all cursor-pointer"
+                  className="px-4 py-2.5 rounded-xl font-black text-sm md:text-base bg-gradient-to-r from-emerald-600 to-green-600 text-white border border-emerald-400 shadow-sm hover:brightness-110 transition-colors duration-150 cursor-pointer"
                   title="Click to remove"
                 >
                   {wordObj.text}
@@ -383,20 +383,33 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
 
           {/* Available Word Bricks */}
           <div className="space-y-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block text-center">
-              Available Word Bricks
-            </span>
+            <div className="flex items-center justify-between px-1">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Available Word Bricks
+              </span>
+              <span className="text-xs text-slate-500 font-medium">
+                {placedWords.length} of {availableWords.length} placed
+              </span>
+            </div>
             <div className="flex flex-wrap items-center justify-center gap-2 min-h-[70px]">
-              {availableWords.map((wordObj) => (
-                <button
-                  key={wordObj.id}
-                  type="button"
-                  onClick={() => handlePlaceWord(wordObj)}
-                  className="px-4 py-2.5 rounded-xl font-black text-sm md:text-base bg-slate-800 text-slate-200 border border-slate-700 hover:border-emerald-400 hover:text-white shadow hover:bg-slate-700 active:scale-95 transition-all cursor-pointer"
-                >
-                  {wordObj.text}
-                </button>
-              ))}
+              {availableWords.map((wordObj) => {
+                const isPlaced = placedWords.some((w) => w.id === wordObj.id);
+                return (
+                  <button
+                    key={wordObj.id}
+                    type="button"
+                    disabled={isPlaced || isPaused || Boolean(feedback)}
+                    onClick={() => handlePlaceWord(wordObj)}
+                    className={`px-4 py-2.5 rounded-xl font-black text-sm md:text-base border transition-colors duration-150 select-none ${
+                      isPlaced
+                        ? 'bg-slate-900/40 text-slate-600 border-dashed border-slate-800 cursor-default shadow-none pointer-events-none'
+                        : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-emerald-400 hover:text-white shadow hover:bg-slate-700 active:bg-slate-600 cursor-pointer'
+                    }`}
+                  >
+                    {wordObj.text}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -406,7 +419,7 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
               type="button"
               onClick={handleResetBlocks}
               disabled={placedWords.length === 0}
-              className="py-3 px-4 rounded-xl font-bold text-sm bg-slate-800 text-slate-300 hover:bg-slate-700 active:scale-95 transition-all border border-slate-700 flex items-center gap-1.5 disabled:opacity-40 disabled:pointer-events-none"
+              className="py-3 px-4 rounded-xl font-bold text-sm bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white transition-colors border border-slate-700 flex items-center gap-1.5 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
             >
               <RotateCcw className="w-4 h-4 text-amber-400" /> Reset
             </button>
@@ -417,7 +430,7 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
               disabled={placedWords.length === 0}
               className={`flex-1 py-3 px-6 rounded-xl font-black text-base transition-all shadow-lg flex items-center justify-center gap-2 ${
                 placedWords.length === currentQ.scrambledWords.length
-                  ? 'bg-gradient-to-r from-emerald-600 to-green-500 text-white hover:brightness-110 active:scale-[0.98] shadow-emerald-600/30 cursor-pointer'
+                  ? 'bg-gradient-to-r from-emerald-600 to-green-500 text-white hover:brightness-110 active:brightness-95 shadow-emerald-600/30 cursor-pointer'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 cursor-pointer'
               }`}
             >
