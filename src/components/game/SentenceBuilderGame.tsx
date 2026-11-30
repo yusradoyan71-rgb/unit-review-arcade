@@ -337,10 +337,11 @@ export const SentenceBuilderGame: React.FC<SentenceBuilderGameProps> = ({ activi
             <>
               <button
                 onClick={handleCheckAnswer}
-                disabled={selectedTiles.length === 0}
-                className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 text-white font-bold text-base shadow-lg shadow-amber-500/20 hover:brightness-105 active:brightness-95 transition-all cursor-pointer disabled:cursor-default"
+                disabled={selectedTiles.length === 0 || selectedTiles.length < bankTiles.length}
+                className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-base shadow-lg shadow-amber-500/20 hover:brightness-105 active:brightness-95 transition-all cursor-pointer flex items-center gap-2"
               >
-                Check Answer
+                <CheckCircle2 className="w-5 h-5" />
+                <span>Submit Sentence</span>
               </button>
 
               <button

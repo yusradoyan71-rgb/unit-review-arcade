@@ -55,6 +55,7 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isAnswerRevealed, setIsAnswerRevealed] = useState(false);
+  const [isAnswerSubmitted, setIsAnswerSubmitted] = useState(false);
   const [score, setScore] = useState(initialScore);
   const [isGameOver, setIsGameOver] = useState(false);
   const [manualHighlightedTrain, setManualHighlightedTrain] = useState<string | null>(null);
@@ -73,7 +74,7 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
   }, [resumeCheckpoint, questions.length]);
 
   const currentQ = questions[currentIndex];
-  const isAnswered = selectedOption !== null || isAnswerRevealed;
+  const isAnswered = isAnswerSubmitted || isAnswerRevealed;
 
   // Round info
   const questionsPerRound = 5;
@@ -84,17 +85,25 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
   // Active highlighted service (question preferred, or user click)
   const activeTrainId = currentQ?.highlightTrainId || manualHighlightedTrain;
 
+  // Clicking an option only selects it; student can freely change selection before submitting
   const handleSelectOption = (idx: number) => {
     if (isAnswered) return;
-
+    sounds.playTap();
     setSelectedOption(idx);
-    const isCorrect = idx === currentQ.correctOptionIndex;
+  };
+
+  // Explicit answer submission confirmation
+  const handleSubmitAnswer = () => {
+    if (selectedOption === null || isAnswered) return;
+
+    setIsAnswerSubmitted(true);
+    const isCorrect = selectedOption === currentQ.correctOptionIndex;
 
     recordAnswer({
       questionId: currentQ.id,
       questionOrder: currentIndex + 1,
       questionPrompt: `${currentRoundTitle}: ${currentQ.prompt}`,
-      studentResponse: currentQ.options[idx] || `Option ${idx}`,
+      studentResponse: currentQ.options[selectedOption] || `Option ${selectedOption}`,
       correctAnswer: currentQ.options[currentQ.correctOptionIndex] || `Option ${currentQ.correctOptionIndex}`,
       isCorrect,
     });
@@ -111,6 +120,7 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
     if (isAnswered) return;
     sounds.playTap();
     setIsAnswerRevealed(true);
+    setIsAnswerSubmitted(true);
 
     recordAnswer({
       questionId: currentQ.id,
@@ -129,6 +139,7 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
       setCurrentIndex(nextIdx);
       setSelectedOption(null);
       setIsAnswerRevealed(false);
+      setIsAnswerSubmitted(false);
       setManualHighlightedTrain(null);
       saveCheckpoint({
         currentIndex: nextIdx,
@@ -428,14 +439,17 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
                   const isSelected = selectedOption === idx;
 
                   let btnStyle =
-                    'bg-white border-2 border-slate-200 text-slate-800 hover:border-amber-400 hover:bg-amber-50/50 shadow-xs';
+                    'bg-white border-2 border-slate-200 text-slate-800 hover:border-amber-400 hover:bg-amber-50/50 shadow-xs cursor-pointer';
 
-                  if (isAnswered) {
+                  if (!isAnswered && isSelected) {
+                    btnStyle =
+                      'bg-indigo-50/90 border-2 border-indigo-500 text-indigo-950 font-bold ring-2 ring-indigo-200 shadow-sm cursor-pointer';
+                  } else if (isAnswered) {
                     if (isCorrect) {
                       btnStyle =
-                        'bg-emerald-50 border-2 border-emerald-500 text-emerald-950 ring-2 ring-emerald-400 shadow-md';
+                        'bg-emerald-50 border-2 border-emerald-500 text-emerald-950 ring-2 ring-emerald-400 shadow-md font-bold';
                     } else if (isSelected) {
-                      btnStyle = 'bg-rose-50 border-2 border-rose-400 text-rose-950 ring-2 ring-rose-400';
+                      btnStyle = 'bg-rose-50 border-2 border-rose-400 text-rose-950 ring-2 ring-rose-400 font-bold';
                     } else {
                       btnStyle = 'bg-slate-50 border-slate-200 text-slate-400 opacity-40';
                     }
@@ -446,7 +460,7 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
                       key={idx}
                       disabled={isAnswered}
                       onClick={() => handleSelectOption(idx)}
-                      className={`w-full p-3 sm:p-3.5 rounded-2xl border-2 text-left text-xs sm:text-sm font-semibold transition-all flex items-center gap-3 active:scale-[0.99] ${btnStyle}`}
+                      className={`w-full p-3 sm:p-3.5 rounded-2xl border-2 text-left text-xs sm:text-sm font-semibold transition-all flex items-center gap-3 ${btnStyle}`}
                     >
                       <div
                         className={`w-7 h-7 rounded-xl font-arcade font-bold text-xs flex items-center justify-center shrink-0 border ${
@@ -454,6 +468,8 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
                             ? 'bg-emerald-500 text-white border-emerald-400'
                             : isAnswered && isSelected
                             ? 'bg-rose-500 text-white border-rose-400'
+                            : !isAnswered && isSelected
+                            ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
                             : 'bg-slate-100 border-slate-200 text-slate-700'
                         }`}
                       >
@@ -471,13 +487,25 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
                 })}
               </div>
 
-              {/* Explanation & Manual Next Question Button */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-1">
-                <div className="flex-1 w-full">
+              {/* Explanation & Action Footer */}
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+                <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+                  {!isAnswered && (
+                    <button
+                      type="button"
+                      onClick={handleSubmitAnswer}
+                      disabled={selectedOption === null}
+                      className="w-full sm:w-auto px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm shadow-md shadow-amber-500/20 hover:brightness-105 active:brightness-95 transition-all cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Submit Answer</span>
+                    </button>
+                  )}
+
                   {!isAnswered && activity.settings.allowRevealAnswer && (
                     <button
                       onClick={handleRevealAnswer}
-                      className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs"
+                      className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-200 text-amber-700 text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5 text-amber-600" />
                       <span>Reveal Answer</span>
@@ -485,8 +513,8 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
                   )}
 
                   {isAnswered && currentQ.explanation && (
-                    <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                      <span className="font-bold uppercase text-amber-700 block text-[11px] mb-0.5">
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                      <span className="font-bold uppercase text-amber-700 block text-[10px] mb-0.5">
                         Station Explanation:
                       </span>
                       {currentQ.explanation}
@@ -497,7 +525,7 @@ export const TrainStationGame: React.FC<TrainStationGameProps> = ({ activity, on
                 {isAnswered && (
                   <button
                     onClick={handleNextQuestion}
-                    className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 hover:scale-105 active:scale-95 transition-all shrink-0"
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-indigo-600 hover:from-amber-600 hover:to-indigo-700 text-white font-bold text-xs sm:text-sm shadow-md shadow-amber-500/20 flex items-center justify-center gap-2 hover:brightness-105 active:brightness-95 transition-all cursor-pointer shrink-0"
                   >
                     <span>{currentIndex + 1 < questions.length ? 'Next Question' : 'View Results'}</span>
                     <ChevronRight className="w-4 h-4" />

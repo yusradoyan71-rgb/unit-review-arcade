@@ -432,17 +432,23 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
     advanceToNext,
   ]);
 
-  // Answer option selection
+  // Answer option selection: selecting only highlights; submit confirms
   const handleSelectOption = (idx: number) => {
     if (isAnswerSubmitted || isCourtActive) return;
+    if (!isMuted) sounds.playTap();
+    setSelectedOption(idx);
+  };
+
+  // Explicit answer submission confirmation
+  const handleSubmitAnswer = () => {
+    if (selectedOption === null || isAnswerSubmitted || isCourtActive) return;
 
     const currentQ = questions[currentIndex];
     if (!currentQ) return;
 
-    setSelectedOption(idx);
     setIsAnswerSubmitted(true);
 
-    const isCorrect = idx === currentQ.correctOptionIndex;
+    const isCorrect = selectedOption === currentQ.correctOptionIndex;
 
     if (isCorrect) {
       if (!isMuted) sounds.playSuccess();
@@ -488,6 +494,7 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
         else if (e.key === '2') handleSelectOption(1);
         else if (e.key === '3') handleSelectOption(2);
         else if (e.key === '4') handleSelectOption(3);
+        else if (e.key === 'Enter') handleSubmitAnswer();
       } else if (isCourtActive && !isBallInFlight) {
         if (e.key === 'ArrowUp') {
           e.preventDefault();
@@ -697,11 +704,13 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
           {currentQ.options.map((opt, idx) => {
             const isSelected = selectedOption === idx;
             const isCorrectOpt = idx === currentQ.correctOptionIndex;
-            let btnClass = 'bg-slate-50 border-slate-200 text-slate-800 hover:border-amber-400 hover:bg-amber-50/50';
+            let btnClass = 'bg-slate-50 border-slate-200 text-slate-800 hover:border-amber-400 hover:bg-amber-50/50 cursor-pointer';
 
-            if (isAnswerSubmitted) {
+            if (!isAnswerSubmitted && isSelected) {
+              btnClass = 'bg-amber-100/90 border-amber-500 text-amber-950 ring-2 ring-amber-300 font-black shadow-sm cursor-pointer';
+            } else if (isAnswerSubmitted) {
               if (isCorrectOpt) {
-                btnClass = 'bg-emerald-100 border-emerald-500 text-emerald-950 shadow-md font-black scale-[1.01]';
+                btnClass = 'bg-emerald-100 border-emerald-500 text-emerald-950 shadow-md font-black';
               } else if (isSelected && !isCorrectOpt) {
                 btnClass = 'bg-rose-100 border-rose-500 text-rose-950 shadow-md font-black';
               } else {
@@ -715,10 +724,16 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
                 type="button"
                 disabled={isAnswerSubmitted}
                 onClick={() => handleSelectOption(idx)}
-                className={`py-2.5 px-3.5 rounded-xl border-2 text-left font-bold text-sm transition-all flex items-center justify-between group active:scale-[0.98] ${btnClass}`}
+                className={`py-2.5 px-3.5 rounded-xl border-2 text-left font-bold text-sm transition-all flex items-center justify-between group ${btnClass}`}
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="w-6 h-6 rounded-lg bg-amber-200/80 flex items-center justify-center font-mono text-xs font-black text-amber-900">
+                  <span
+                    className={`w-6 h-6 rounded-lg flex items-center justify-center font-mono text-xs font-black ${
+                      !isAnswerSubmitted && isSelected
+                        ? 'bg-amber-500 text-white shadow-xs'
+                        : 'bg-amber-200/80 text-amber-900'
+                    }`}
+                  >
                     {idx + 1}
                   </span>
                   <span>{opt}</span>
@@ -734,6 +749,21 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
             );
           })}
         </div>
+
+        {/* Submit Answer Confirmation Button */}
+        {!isAnswerSubmitted && (
+          <div className="pt-2 flex items-center justify-end">
+            <button
+              type="button"
+              onClick={handleSubmitAnswer}
+              disabled={selectedOption === null}
+              className="py-2.5 px-6 rounded-xl font-black text-sm bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-amber-500/20 hover:brightness-105 active:brightness-95 transition-all cursor-pointer flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Submit Answer</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* INTERACTIVE 2D BASKETBALL COURT (Real Projectile Physics) */}

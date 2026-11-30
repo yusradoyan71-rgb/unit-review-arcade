@@ -101,11 +101,23 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
   // Pedagogical explanation
   const explanation = ExplanationService.getExplanation(question, gameType, mistake.correctAnswer).explanation;
 
-  // Handle Multiple Choice Selection
-  const handleSelectOption = async (idx: number, optText: string) => {
+  // Render options for multiple choice
+  const mcOptions = (question as MultipleChoiceQuestion)?.options || [
+    mistake.correctAnswer,
+    mistake.studentResponse,
+  ];
+
+  // Handle Multiple Choice Selection (select only)
+  const handleSelectOption = (idx: number) => {
     if (isAnswered || isSubmitting) return;
     sounds.playTap();
     setSelectedIdx(idx);
+  };
+
+  // Submit Multiple Choice Answer
+  const handleSubmitOption = async () => {
+    if (isAnswered || isSubmitting || selectedIdx === null) return;
+    const optText = mcOptions[selectedIdx] || '';
     setIsSubmitting(true);
 
     const mcQ = question as MultipleChoiceQuestion | undefined;
@@ -113,7 +125,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
     const rightText = (question as any)?.rightText;
     const currentCorrectAnswer = (question as any)?.correctAnswer || (mcQ?.options && correctIdx >= 0 ? mcQ.options[correctIdx] : null);
     const answeredCorrectly =
-      idx === correctIdx ||
+      selectedIdx === correctIdx ||
       (currentCorrectAnswer && optText.trim().toLowerCase() === currentCorrectAnswer.trim().toLowerCase()) ||
       optText.trim().toLowerCase() === mistake.correctAnswer.trim().toLowerCase() ||
       mistake.correctAnswer.toLowerCase().endsWith(optText.trim().toLowerCase()) ||
@@ -144,16 +156,21 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
     }
   };
 
-  // Handle True / False Selection
-  const handleSelectTrueFalse = async (boolVal: boolean) => {
+  // Handle True / False Selection (select only)
+  const handleSelectTrueFalse = (boolVal: boolean) => {
     if (isAnswered || isSubmitting) return;
     sounds.playTap();
     setSelectedBool(boolVal);
+  };
+
+  // Submit True / False Answer
+  const handleSubmitTrueFalse = async () => {
+    if (isAnswered || isSubmitting || selectedBool === null) return;
     setIsSubmitting(true);
 
     const tfQ = question as TrueFalseQuestion | undefined;
     const correctBool = tfQ?.isTrue !== undefined ? tfQ.isTrue : mistake.correctAnswer.toLowerCase().includes('true');
-    const answeredCorrectly = boolVal === correctBool;
+    const answeredCorrectly = selectedBool === correctBool;
 
     setIsCorrect(answeredCorrectly);
     setIsAnswered(true);
@@ -169,7 +186,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
       mistake.activityId,
       mistake.unitId,
       answeredCorrectly,
-      boolVal ? 'True' : 'False',
+      selectedBool ? 'True' : 'False',
       correctBool ? 'True' : 'False',
       mistake.questionPrompt
     );
@@ -195,7 +212,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
   };
 
   const handleCheckSentence = async () => {
-    if (isAnswered || isSubmitting) return;
+    if (isAnswered || isSubmitting || selectedTiles.length === 0 || selectedTiles.length < poolTiles.length) return;
     sounds.playTap();
     setIsSubmitting(true);
 
@@ -242,12 +259,6 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
     setSelectedBool(null);
     setSelectedTiles([]);
   };
-
-  // Render options for multiple choice
-  const mcOptions = (question as MultipleChoiceQuestion)?.options || [
-    mistake.correctAnswer,
-    mistake.studentResponse,
-  ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md">
@@ -363,9 +374,10 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
 
               {!isAnswered && (
                 <button
-                  disabled={selectedTiles.length === 0}
+                  type="button"
+                  disabled={selectedTiles.length === 0 || selectedTiles.length < poolTiles.length || isSubmitting}
                   onClick={handleCheckSentence}
-                  className="w-full mt-3 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-sm shadow-md transition-all cursor-pointer"
+                  className="w-full mt-3 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition-all cursor-pointer"
                 >
                   Check Sentence
                 </button>
@@ -373,80 +385,121 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
             </div>
           ) : gameType === 'true_false' ? (
             /* 2. True / False Binary Selection */
-            <div className="grid grid-cols-2 gap-4">
-              <button
-                disabled={isAnswered}
-                onClick={() => handleSelectTrueFalse(true)}
-                className={`p-5 rounded-2xl border-2 font-bold text-base sm:text-lg flex flex-col items-center gap-2 transition-all shadow-xs ${
-                  isAnswered && selectedBool === true
-                    ? isCorrect
-                      ? 'bg-emerald-50 border-emerald-400 text-emerald-950 ring-2 ring-emerald-200'
-                      : 'bg-rose-50 border-rose-400 text-rose-950 ring-2 ring-rose-200'
-                    : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <CheckCircle2 className="w-8 h-8 text-emerald-600" />
-                <span>TRUE</span>
-              </button>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  disabled={isAnswered || isSubmitting}
+                  onClick={() => handleSelectTrueFalse(true)}
+                  className={`p-5 rounded-2xl border-2 font-bold text-base sm:text-lg flex flex-col items-center gap-2 transition-all shadow-xs cursor-pointer ${
+                    isAnswered
+                      ? selectedBool === true
+                        ? isCorrect
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950 ring-2 ring-emerald-200'
+                          : 'bg-rose-50 border-rose-400 text-rose-950 ring-2 ring-rose-200'
+                        : 'bg-white border-slate-200 text-slate-800 opacity-60'
+                      : selectedBool === true
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-300'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <CheckCircle2 className="w-8 h-8 text-emerald-600" />
+                  <span>TRUE</span>
+                </button>
 
-              <button
-                disabled={isAnswered}
-                onClick={() => handleSelectTrueFalse(false)}
-                className={`p-5 rounded-2xl border-2 font-bold text-base sm:text-lg flex flex-col items-center gap-2 transition-all shadow-xs ${
-                  isAnswered && selectedBool === false
-                    ? isCorrect
-                      ? 'bg-emerald-50 border-emerald-400 text-emerald-950 ring-2 ring-emerald-200'
-                      : 'bg-rose-50 border-rose-400 text-rose-950 ring-2 ring-rose-200'
-                    : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <XCircle className="w-8 h-8 text-rose-600" />
-                <span>FALSE</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={isAnswered || isSubmitting}
+                  onClick={() => handleSelectTrueFalse(false)}
+                  className={`p-5 rounded-2xl border-2 font-bold text-base sm:text-lg flex flex-col items-center gap-2 transition-all shadow-xs cursor-pointer ${
+                    isAnswered
+                      ? selectedBool === false
+                        ? isCorrect
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950 ring-2 ring-emerald-200'
+                          : 'bg-rose-50 border-rose-400 text-rose-950 ring-2 ring-rose-200'
+                        : 'bg-white border-slate-200 text-slate-800 opacity-60'
+                      : selectedBool === false
+                      ? 'bg-rose-50 border-rose-500 text-rose-950 ring-2 ring-rose-300'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <XCircle className="w-8 h-8 text-rose-600" />
+                  <span>FALSE</span>
+                </button>
+              </div>
+
+              {!isAnswered && (
+                <button
+                  type="button"
+                  disabled={selectedBool === null || isSubmitting}
+                  onClick={handleSubmitTrueFalse}
+                  className="w-full mt-2 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span>Submit Answer</span>
+                </button>
+              )}
             </div>
           ) : (
             /* 3. Multiple Choice & Vocabulary Matching */
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {mcOptions.map((opt, idx) => {
-                const isSelected = selectedIdx === idx;
-                const mcQ = question as MultipleChoiceQuestion | undefined;
-                const correctIdx = mcQ?.correctOptionIndex !== undefined ? mcQ.correctOptionIndex : -1;
-                const rightText = (question as any)?.rightText;
-                const isThisCorrect =
-                  idx === correctIdx ||
-                  opt.trim().toLowerCase() === mistake.correctAnswer.trim().toLowerCase() ||
-                  mistake.correctAnswer.toLowerCase().endsWith(opt.trim().toLowerCase()) ||
-                  (rightText && opt.trim().toLowerCase() === rightText.trim().toLowerCase());
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {mcOptions.map((opt, idx) => {
+                  const isSelected = selectedIdx === idx;
+                  const mcQ = question as MultipleChoiceQuestion | undefined;
+                  const correctIdx = mcQ?.correctOptionIndex !== undefined ? mcQ.correctOptionIndex : -1;
+                  const rightText = (question as any)?.rightText;
+                  const isThisCorrect =
+                    idx === correctIdx ||
+                    opt.trim().toLowerCase() === mistake.correctAnswer.trim().toLowerCase() ||
+                    mistake.correctAnswer.toLowerCase().endsWith(opt.trim().toLowerCase()) ||
+                    (rightText && opt.trim().toLowerCase() === rightText.trim().toLowerCase());
 
-                let btnStyle = 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/20';
+                  let btnStyle = 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/20';
 
-                if (isAnswered) {
-                  if (isThisCorrect) {
-                    btnStyle = 'bg-emerald-50 border-emerald-400 text-emerald-950 ring-2 ring-emerald-200';
+                  if (isAnswered) {
+                    if (isThisCorrect) {
+                      btnStyle = 'bg-emerald-50 border-emerald-400 text-emerald-950 ring-2 ring-emerald-200';
+                    } else if (isSelected) {
+                      btnStyle = 'bg-rose-50 border-rose-400 text-rose-950 ring-2 ring-rose-200';
+                    } else {
+                      btnStyle = 'bg-slate-50 border-slate-200 text-slate-400 opacity-60';
+                    }
                   } else if (isSelected) {
-                    btnStyle = 'bg-rose-50 border-rose-400 text-rose-950 ring-2 ring-rose-200';
-                  } else {
-                    btnStyle = 'bg-slate-50 border-slate-200 text-slate-400 opacity-60';
+                    btnStyle = 'bg-indigo-50/90 border-indigo-500 text-indigo-950 ring-2 ring-indigo-200';
                   }
-                }
 
-                return (
-                  <button
-                    key={idx}
-                    disabled={isAnswered}
-                    onClick={() => handleSelectOption(idx, opt)}
-                    className={`p-4 rounded-2xl border-2 text-left font-bold text-xs sm:text-sm transition-all flex items-center justify-between gap-3 shadow-xs ${btnStyle}`}
-                  >
-                    <span>{opt}</span>
-                    {isAnswered && isThisCorrect && (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                    )}
-                    {isAnswered && isSelected && !isThisCorrect && (
-                      <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
-                    )}
-                  </button>
-                );
-              })}
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={isAnswered || isSubmitting}
+                      onClick={() => handleSelectOption(idx)}
+                      className={`p-4 rounded-2xl border-2 text-left font-bold text-xs sm:text-sm transition-all flex items-center justify-between gap-3 shadow-xs cursor-pointer ${btnStyle}`}
+                    >
+                      <span>{opt}</span>
+                      {isAnswered && isThisCorrect && (
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                      )}
+                      {isAnswered && isSelected && !isThisCorrect && (
+                        <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!isAnswered && (
+                <button
+                  type="button"
+                  disabled={selectedIdx === null || isSubmitting}
+                  onClick={handleSubmitOption}
+                  className="w-full mt-2 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span>Submit Answer</span>
+                </button>
+              )}
             </div>
           )}
         </div>

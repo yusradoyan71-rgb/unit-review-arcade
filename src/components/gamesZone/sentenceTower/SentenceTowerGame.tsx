@@ -427,11 +427,11 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
             <button
               type="button"
               onClick={handleSubmitSentence}
-              disabled={placedWords.length === 0}
+              disabled={placedWords.length !== currentQ.scrambledWords.length}
               className={`flex-1 py-3 px-6 rounded-xl font-black text-base transition-all shadow-lg flex items-center justify-center gap-2 ${
                 placedWords.length === currentQ.scrambledWords.length
                   ? 'bg-gradient-to-r from-emerald-600 to-green-500 text-white hover:brightness-110 active:brightness-95 shadow-emerald-600/30 cursor-pointer'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 cursor-pointer'
+                  : 'bg-slate-800 text-slate-500 border border-slate-700/60 opacity-40 cursor-not-allowed'
               }`}
             >
               <CheckCircle2 className="w-5 h-5 text-emerald-400" /> Build Floor ({placedWords.length}/

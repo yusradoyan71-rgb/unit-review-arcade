@@ -113,14 +113,20 @@ export const SmartReviewModal: React.FC = () => {
     (isSentence && (!sentenceQ?.scrambledWords || sentenceQ.scrambledWords.length === 0)) ||
     (isTF && typeof (currentQ as TrueFalseQuestion)?.isTrue !== 'boolean');
 
-  // Handle Multiple Choice & Match Options
-  const handleSelectOption = async (idx: number) => {
+  // Handle Multiple Choice & Match Options (select only)
+  const handleSelectOption = (idx: number) => {
     if (isAnswered) return;
     sounds.playTap();
     setSelectedIdx(idx);
+  };
+
+  // Submit Multiple Choice Answer
+  const handleSubmitOption = async () => {
+    if (isAnswered || selectedIdx === null) return;
+    sounds.playTap();
 
     const mcQ = currentQ as MultipleChoiceQuestion;
-    const answeredCorrectly = idx === mcQ.correctOptionIndex;
+    const answeredCorrectly = selectedIdx === mcQ.correctOptionIndex;
     setIsCorrect(answeredCorrectly);
     setIsAnswered(true);
 
@@ -134,7 +140,7 @@ export const SmartReviewModal: React.FC = () => {
           currentMeta.activityId,
           currentMeta.unitId,
           true,
-          mcQ.options[idx],
+          mcQ.options[selectedIdx],
           mcQ.options[mcQ.correctOptionIndex],
           mcQ.prompt
         );
@@ -147,7 +153,7 @@ export const SmartReviewModal: React.FC = () => {
           currentMeta.activityId,
           currentMeta.unitId,
           false,
-          mcQ.options[idx],
+          mcQ.options[selectedIdx],
           mcQ.options[mcQ.correctOptionIndex],
           mcQ.prompt
         );
@@ -155,14 +161,20 @@ export const SmartReviewModal: React.FC = () => {
     }
   };
 
-  // Handle True / False
-  const handleSelectTrueFalse = async (boolVal: boolean) => {
+  // Handle True / False (select only)
+  const handleSelectTrueFalse = (boolVal: boolean) => {
     if (isAnswered) return;
     sounds.playTap();
     setSelectedBool(boolVal);
+  };
+
+  // Submit True / False Answer
+  const handleSubmitTrueFalse = async () => {
+    if (isAnswered || selectedBool === null) return;
+    sounds.playTap();
 
     const tfQ = currentQ as TrueFalseQuestion;
-    const answeredCorrectly = boolVal === tfQ.isTrue;
+    const answeredCorrectly = selectedBool === tfQ.isTrue;
     setIsCorrect(answeredCorrectly);
     setIsAnswered(true);
 
@@ -176,7 +188,7 @@ export const SmartReviewModal: React.FC = () => {
           currentMeta.activityId,
           currentMeta.unitId,
           true,
-          boolVal ? 'True' : 'False',
+          selectedBool ? 'True' : 'False',
           tfQ.isTrue ? 'True' : 'False',
           tfQ.prompt
         );
@@ -189,7 +201,7 @@ export const SmartReviewModal: React.FC = () => {
           currentMeta.activityId,
           currentMeta.unitId,
           false,
-          boolVal ? 'True' : 'False',
+          selectedBool ? 'True' : 'False',
           tfQ.isTrue ? 'True' : 'False',
           tfQ.prompt
         );
@@ -212,7 +224,7 @@ export const SmartReviewModal: React.FC = () => {
   };
 
   const handleCheckSentence = async () => {
-    if (isAnswered || !sentenceQ) return;
+    if (isAnswered || !sentenceQ || sentenceSelectedTiles.length === 0 || sentenceSelectedTiles.length < sentencePoolTiles.length) return;
     sounds.playTap();
 
     const constructedText = sentenceSelectedTiles.map((t) => t.word).join(' ').trim();
@@ -581,89 +593,133 @@ export const SmartReviewModal: React.FC = () => {
 
               {!isAnswered && (
                 <button
-                  disabled={sentenceSelectedTiles.length === 0}
+                  type="button"
+                  disabled={sentenceSelectedTiles.length === 0 || sentenceSelectedTiles.length < sentencePoolTiles.length}
                   onClick={handleCheckSentence}
-                  className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+                  className="w-full py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md transition-all cursor-pointer"
                 >
                   Check Sentence
                 </button>
               )}
             </div>
           ) : gameType === 'true_false' ? (
-            <div className="grid grid-cols-2 gap-4">
-              <button
-                disabled={isAnswered}
-                onClick={() => handleSelectTrueFalse(true)}
-                className={`p-4 rounded-2xl border-2 font-bold flex flex-col items-center gap-1.5 text-sm transition-all shadow-xs ${
-                  isAnswered && selectedBool === true
-                    ? isCorrect
-                      ? 'bg-emerald-50 border-emerald-400 text-emerald-900 ring-2 ring-emerald-200'
-                      : 'bg-rose-50 border-rose-400 text-rose-900 ring-2 ring-rose-200'
-                    : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <CheckCircle2 className="w-6 h-6 text-emerald-600" />
-                <span>TRUE</span>
-              </button>
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  disabled={isAnswered}
+                  onClick={() => handleSelectTrueFalse(true)}
+                  className={`p-4 rounded-2xl border-2 font-bold flex flex-col items-center gap-1.5 text-sm transition-all shadow-xs cursor-pointer ${
+                    isAnswered
+                      ? selectedBool === true
+                        ? isCorrect
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-900 ring-2 ring-emerald-200'
+                          : 'bg-rose-50 border-rose-400 text-rose-900 ring-2 ring-rose-200'
+                        : 'bg-white border-slate-200 text-slate-800 opacity-60'
+                      : selectedBool === true
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-300'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+                  <span>TRUE</span>
+                </button>
 
-              <button
-                disabled={isAnswered}
-                onClick={() => handleSelectTrueFalse(false)}
-                className={`p-4 rounded-2xl border-2 font-bold flex flex-col items-center gap-1.5 text-sm transition-all shadow-xs ${
-                  isAnswered && selectedBool === false
-                    ? isCorrect
-                      ? 'bg-emerald-50 border-emerald-400 text-emerald-900 ring-2 ring-emerald-200'
-                      : 'bg-rose-50 border-rose-400 text-rose-900 ring-2 ring-rose-200'
-                    : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                <XCircle className="w-6 h-6 text-rose-600" />
-                <span>FALSE</span>
-              </button>
+                <button
+                  type="button"
+                  disabled={isAnswered}
+                  onClick={() => handleSelectTrueFalse(false)}
+                  className={`p-4 rounded-2xl border-2 font-bold flex flex-col items-center gap-1.5 text-sm transition-all shadow-xs cursor-pointer ${
+                    isAnswered
+                      ? selectedBool === false
+                        ? isCorrect
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-900 ring-2 ring-emerald-200'
+                          : 'bg-rose-50 border-rose-400 text-rose-900 ring-2 ring-rose-200'
+                        : 'bg-white border-slate-200 text-slate-800 opacity-60'
+                      : selectedBool === false
+                      ? 'bg-rose-50 border-rose-500 text-rose-950 ring-2 ring-rose-300'
+                      : 'bg-white border-slate-200 text-slate-800 hover:border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <XCircle className="w-6 h-6 text-rose-600" />
+                  <span>FALSE</span>
+                </button>
+              </div>
+
+              {!isAnswered && (
+                <button
+                  type="button"
+                  disabled={selectedBool === null}
+                  onClick={handleSubmitTrueFalse}
+                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span>Submit Answer</span>
+                </button>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {mcOptions.map((opt, idx) => {
-                const mcQ = currentQ as MultipleChoiceQuestion;
-                const isSelected = selectedIdx === idx;
-                const isCorrectOption = idx === mcQ.correctOptionIndex;
-                const optionLetter = String.fromCharCode(65 + idx);
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {mcOptions.map((opt, idx) => {
+                  const mcQ = currentQ as MultipleChoiceQuestion;
+                  const isSelected = selectedIdx === idx;
+                  const isCorrectOption = idx === mcQ.correctOptionIndex;
+                  const optionLetter = String.fromCharCode(65 + idx);
 
-                let btnStyle = 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/20';
-                if (isAnswered) {
-                  if (isCorrectOption) {
-                    btnStyle = 'bg-emerald-50 border-emerald-400 text-emerald-950 ring-2 ring-emerald-200';
+                  let btnStyle = 'bg-white border-slate-200 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/20';
+                  if (isAnswered) {
+                    if (isCorrectOption) {
+                      btnStyle = 'bg-emerald-50 border-emerald-400 text-emerald-950 ring-2 ring-emerald-200';
+                    } else if (isSelected) {
+                      btnStyle = 'bg-rose-50 border-rose-400 text-rose-950 ring-2 ring-rose-200';
+                    } else {
+                      btnStyle = 'bg-slate-50 border-slate-200 text-slate-400 opacity-60';
+                    }
                   } else if (isSelected) {
-                    btnStyle = 'bg-rose-50 border-rose-400 text-rose-950 ring-2 ring-rose-200';
-                  } else {
-                    btnStyle = 'bg-slate-50 border-slate-200 text-slate-400 opacity-60';
+                    btnStyle = 'bg-indigo-50/90 border-indigo-500 text-indigo-950 ring-2 ring-indigo-200';
                   }
-                }
 
-                return (
-                  <button
-                    key={idx}
-                    disabled={isAnswered}
-                    onClick={() => handleSelectOption(idx)}
-                    className={`p-4 rounded-2xl border-2 text-left font-bold text-xs sm:text-sm transition-all flex items-start justify-between gap-3 shadow-xs ${btnStyle}`}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <span className={`w-5 h-5 rounded-lg flex items-center justify-center text-[10px] font-mono font-black shrink-0 mt-0.5 ${
-                        isAnswered && isCorrectOption
-                          ? 'bg-emerald-600 text-white'
-                          : isAnswered && isSelected
-                          ? 'bg-rose-600 text-white'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}>
-                        {optionLetter}
-                      </span>
-                      <span className="leading-snug">{opt}</span>
-                    </div>
-                    {isAnswered && isCorrectOption && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />}
-                    {isAnswered && isSelected && !isCorrectOption && <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />}
-                  </button>
-                );
-              })}
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={isAnswered}
+                      onClick={() => handleSelectOption(idx)}
+                      className={`p-4 rounded-2xl border-2 text-left font-bold text-xs sm:text-sm transition-all flex items-start justify-between gap-3 shadow-xs cursor-pointer ${btnStyle}`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <span className={`w-5 h-5 rounded-lg flex items-center justify-center text-[10px] font-mono font-black shrink-0 mt-0.5 ${
+                          isAnswered && isCorrectOption
+                            ? 'bg-emerald-600 text-white'
+                            : isAnswered && isSelected
+                            ? 'bg-rose-600 text-white'
+                            : isSelected
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-slate-100 text-slate-600'
+                        }`}>
+                          {optionLetter}
+                        </span>
+                        <span className="leading-snug">{opt}</span>
+                      </div>
+                      {isAnswered && isCorrectOption && <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />}
+                      {isAnswered && isSelected && !isCorrectOption && <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {!isAnswered && (
+                <button
+                  type="button"
+                  disabled={selectedIdx === null}
+                  onClick={handleSubmitOption}
+                  className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span>Submit Answer</span>
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -11,7 +11,8 @@ import {
   Check, 
   X, 
   ChevronRight, 
-  Sparkles
+  Sparkles,
+  CheckCircle2
 } from 'lucide-react';
 
 interface TrueFalseGameProps {
@@ -32,6 +33,7 @@ export const TrueFalseGame: React.FC<TrueFalseGameProps> = ({ activity, onExit }
 
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [selectedAnswer, setSelectedAnswer] = useState<boolean | null>(null);
+  const [isAnswerSubmitted, setIsAnswerSubmitted] = useState(false);
   const [score, setScore] = useState(initialScore);
   const [isGameOver, setIsGameOver] = useState(false);
 
@@ -49,19 +51,27 @@ export const TrueFalseGame: React.FC<TrueFalseGameProps> = ({ activity, onExit }
   }, [resumeCheckpoint, statements.length]);
 
   const currentStatement = statements[currentIndex];
-  const isAnswered = selectedAnswer !== null;
+  const isAnswered = isAnswerSubmitted;
 
+  // Clicking True or False only selects it; student can freely switch before submitting
   const handleSelectAnswer = (choice: boolean) => {
     if (isAnswered) return;
-
+    sounds.playTap();
     setSelectedAnswer(choice);
-    const isCorrect = choice === currentStatement.isTrue;
+  };
+
+  // Explicit answer submission confirmation
+  const handleSubmitAnswer = () => {
+    if (selectedAnswer === null || isAnswered) return;
+
+    setIsAnswerSubmitted(true);
+    const isCorrect = selectedAnswer === currentStatement.isTrue;
 
     recordAnswer({
       questionId: currentStatement.id,
       questionOrder: currentIndex + 1,
       questionPrompt: currentStatement.prompt,
-      studentResponse: choice ? 'True' : 'False',
+      studentResponse: selectedAnswer ? 'True' : 'False',
       correctAnswer: currentStatement.isTrue ? 'True' : 'False',
       isCorrect,
     });
@@ -80,6 +90,7 @@ export const TrueFalseGame: React.FC<TrueFalseGameProps> = ({ activity, onExit }
       const nextIdx = currentIndex + 1;
       setCurrentIndex(nextIdx);
       setSelectedAnswer(null);
+      setIsAnswerSubmitted(false);
       saveCheckpoint({
         currentIndex: nextIdx,
         score,
@@ -168,49 +179,93 @@ export const TrueFalseGame: React.FC<TrueFalseGameProps> = ({ activity, onExit }
         {/* Giant TRUE / FALSE Buttons */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mb-6">
           {/* TRUE BUTTON */}
-          <button
-            disabled={isAnswered}
-            onClick={() => handleSelectAnswer(true)}
-            className={`p-8 rounded-3xl border-4 text-center font-arcade font-black text-3xl sm:text-4xl transition-all flex flex-col items-center justify-center gap-3 ${
-              isAnswered
-                ? currentStatement.isTrue
-                  ? 'bg-emerald-500 border-emerald-400 text-white ring-4 ring-emerald-400'
-                  : selectedAnswer === true
-                  ? 'bg-rose-500 border-rose-400 text-white'
-                  : 'bg-slate-100 border-slate-200 text-slate-400 opacity-40'
-                : 'bg-emerald-500 hover:bg-emerald-600 border-emerald-400 text-white hover:scale-105 active:scale-95 shadow-xl shadow-emerald-500/20'
-            }`}
-          >
-            <div className="w-16 h-16 rounded-2xl bg-white/20 text-white flex items-center justify-center shadow-md">
-              <Check className="w-10 h-10 stroke-[3]" />
-            </div>
-            <span>TRUE</span>
-          </button>
+          {(() => {
+            let trueBtnStyle = 'bg-white hover:bg-emerald-50/60 border-slate-200 hover:border-emerald-300 text-emerald-700 shadow-md cursor-pointer';
+
+            if (!isAnswered && selectedAnswer === true) {
+              trueBtnStyle = 'bg-emerald-500 border-emerald-400 text-white ring-4 ring-emerald-300 shadow-xl cursor-pointer';
+            } else if (isAnswered) {
+              if (currentStatement.isTrue) {
+                trueBtnStyle = 'bg-emerald-500 border-emerald-400 text-white ring-4 ring-emerald-400 shadow-xl';
+              } else if (selectedAnswer === true) {
+                trueBtnStyle = 'bg-rose-500 border-rose-400 text-white ring-4 ring-rose-400 shadow-xl';
+              } else {
+                trueBtnStyle = 'bg-slate-100 border-slate-200 text-slate-400 opacity-40';
+              }
+            }
+
+            return (
+              <button
+                disabled={isAnswered}
+                onClick={() => handleSelectAnswer(true)}
+                className={`p-8 rounded-3xl border-4 text-center font-arcade font-black text-3xl sm:text-4xl transition-all flex flex-col items-center justify-center gap-3 ${trueBtnStyle}`}
+              >
+                <div
+                  className={`w-16 h-16 rounded-2xl flex items-center justify-center shadow-md ${
+                    selectedAnswer === true || (isAnswered && currentStatement.isTrue)
+                      ? 'bg-white/20 text-white'
+                      : 'bg-emerald-100 text-emerald-600'
+                  }`}
+                >
+                  <Check className="w-10 h-10 stroke-[3]" />
+                </div>
+                <span>TRUE</span>
+              </button>
+            );
+          })()}
 
           {/* FALSE BUTTON */}
-          <button
-            disabled={isAnswered}
-            onClick={() => handleSelectAnswer(false)}
-            className={`p-8 rounded-3xl border-4 text-center font-arcade font-black text-3xl sm:text-4xl transition-all flex flex-col items-center justify-center gap-3 ${
-              isAnswered
-                ? !currentStatement.isTrue
-                  ? 'bg-emerald-500 border-emerald-400 text-white ring-4 ring-emerald-400'
-                  : selectedAnswer === false
-                  ? 'bg-rose-500 border-rose-400 text-white'
-                  : 'bg-slate-100 border-slate-200 text-slate-400 opacity-40'
-                : 'bg-rose-500 hover:bg-rose-600 border-rose-400 text-white hover:scale-105 active:scale-95 shadow-xl shadow-rose-500/20'
-            }`}
-          >
-            <div className="w-16 h-16 rounded-2xl bg-white/20 text-white flex items-center justify-center shadow-md">
-              <X className="w-10 h-10 stroke-[3]" />
-            </div>
-            <span>FALSE</span>
-          </button>
+          {(() => {
+            let falseBtnStyle = 'bg-white hover:bg-rose-50/60 border-slate-200 hover:border-rose-300 text-rose-700 shadow-md cursor-pointer';
+
+            if (!isAnswered && selectedAnswer === false) {
+              falseBtnStyle = 'bg-rose-500 border-rose-400 text-white ring-4 ring-rose-300 shadow-xl cursor-pointer';
+            } else if (isAnswered) {
+              if (!currentStatement.isTrue) {
+                falseBtnStyle = 'bg-emerald-500 border-emerald-400 text-white ring-4 ring-emerald-400 shadow-xl';
+              } else if (selectedAnswer === false) {
+                falseBtnStyle = 'bg-rose-500 border-rose-400 text-white ring-4 ring-rose-400 shadow-xl';
+              } else {
+                falseBtnStyle = 'bg-slate-100 border-slate-200 text-slate-400 opacity-40';
+              }
+            }
+
+            return (
+              <button
+                disabled={isAnswered}
+                onClick={() => handleSelectAnswer(false)}
+                className={`p-8 rounded-3xl border-4 text-center font-arcade font-black text-3xl sm:text-4xl transition-all flex flex-col items-center justify-center gap-3 ${falseBtnStyle}`}
+              >
+                <div
+                  className={`w-16 h-16 rounded-2xl flex items-center justify-center shadow-md ${
+                    selectedAnswer === false || (isAnswered && !currentStatement.isTrue)
+                      ? 'bg-white/20 text-white'
+                      : 'bg-rose-100 text-rose-600'
+                  }`}
+                >
+                  <X className="w-10 h-10 stroke-[3]" />
+                </div>
+                <span>FALSE</span>
+              </button>
+            );
+          })()}
         </div>
 
-        {/* Explanation & Next */}
+        {/* Explanation & Action Footer */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-sky-100">
-          <div className="flex-1">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+            {!isAnswered && (
+              <button
+                type="button"
+                onClick={handleSubmitAnswer}
+                disabled={selectedAnswer === null}
+                className="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-base shadow-lg shadow-amber-500/20 hover:brightness-105 active:brightness-95 transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 className="w-5 h-5" />
+                <span>Submit Answer</span>
+              </button>
+            )}
+
             {isAnswered && (
               <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-sm">
                 <span className="font-bold uppercase tracking-wider block text-emerald-700 text-xs mb-1">
@@ -224,7 +279,7 @@ export const TrueFalseGame: React.FC<TrueFalseGameProps> = ({ activity, onExit }
           {isAnswered && (
             <button
               onClick={handleNext}
-              className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold text-lg shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2 hover:scale-105 active:scale-95 transition-all"
+              className="w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold text-lg shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2 hover:brightness-105 active:brightness-95 transition-all cursor-pointer"
             >
               <span>{currentIndex + 1 < statements.length ? 'Next Statement' : 'View Results'}</span>
               <ChevronRight className="w-5 h-5" />

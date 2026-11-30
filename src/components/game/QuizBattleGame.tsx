@@ -50,6 +50,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({ activity, onExit
   const [currentIndex, setCurrentIndex] = useState(initialIndex);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isAnswerRevealed, setIsAnswerRevealed] = useState(false);
+  const [isAnswerSubmitted, setIsAnswerSubmitted] = useState(false);
   const [score, setScore] = useState(initialScore);
   const [isGameOver, setIsGameOver] = useState(false);
   const [isAudioAvailable, setIsAudioAvailable] = useState<boolean>(true);
@@ -68,21 +69,30 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({ activity, onExit
   }, [resumeCheckpoint, questions.length]);
 
   const currentQ = questions[currentIndex];
-  const isAnswered = selectedOption !== null || isAnswerRevealed;
+  const isAnswered = isAnswerSubmitted || isAnswerRevealed;
 
+  // Clicking an option only selects it; student can change selection freely before submitting
   const handleSelectOption = (idx: number) => {
     if (isAnswered) return;
     const hasAudio = currentQ.hasAudio || Boolean((currentQ as unknown as { speechText?: string }).speechText || (currentQ as unknown as { audioUrl?: string }).audioUrl);
     if (hasAudio && !isAudioAvailable) return;
 
+    sounds.playTap();
     setSelectedOption(idx);
-    const isCorrect = idx === currentQ.correctOptionIndex;
+  };
+
+  // Explicit answer submission confirmation
+  const handleSubmitAnswer = () => {
+    if (selectedOption === null || isAnswered) return;
+
+    setIsAnswerSubmitted(true);
+    const isCorrect = selectedOption === currentQ.correctOptionIndex;
 
     recordAnswer({
       questionId: currentQ.id,
       questionOrder: currentIndex + 1,
       questionPrompt: currentQ.prompt,
-      studentResponse: currentQ.options[idx] || `Option ${idx}`,
+      studentResponse: currentQ.options[selectedOption] || `Option ${selectedOption}`,
       correctAnswer: currentQ.options[currentQ.correctOptionIndex] || `Option ${currentQ.correctOptionIndex}`,
       isCorrect,
     });
@@ -99,6 +109,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({ activity, onExit
     if (isAnswered) return;
     sounds.playTap();
     setIsAnswerRevealed(true);
+    setIsAnswerSubmitted(true);
 
     recordAnswer({
       questionId: currentQ.id,
@@ -117,6 +128,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({ activity, onExit
       setCurrentIndex(nextIdx);
       setSelectedOption(null);
       setIsAnswerRevealed(false);
+      setIsAnswerSubmitted(false);
       saveCheckpoint({
         currentIndex: nextIdx,
         score,
@@ -224,15 +236,17 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({ activity, onExit
             const isCorrect = idx === currentQ.correctOptionIndex;
             const isSelected = selectedOption === idx;
 
-            let btnStyle = 'bg-white border-2 border-slate-200 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/50 shadow-xs';
+            let btnStyle = 'bg-white border-2 border-slate-200 text-slate-800 hover:border-indigo-300 hover:bg-indigo-50/50 shadow-xs cursor-pointer';
 
-            if (isAnswered) {
+            if (!isAnswered && isSelected) {
+              btnStyle = 'bg-indigo-50/90 border-2 border-indigo-500 text-indigo-950 font-bold ring-2 ring-indigo-200 shadow-sm cursor-pointer';
+            } else if (isAnswered) {
               if (isCorrect) {
-                btnStyle = 'bg-emerald-50 border-2 border-emerald-500 text-emerald-950 shadow-md ring-2 ring-emerald-400';
+                btnStyle = 'bg-emerald-50 border-2 border-emerald-500 text-emerald-950 shadow-md ring-2 ring-emerald-400 font-bold';
               } else if (isSelected) {
-                btnStyle = 'bg-rose-50 border-2 border-rose-400 text-rose-950 ring-2 ring-rose-400';
+                btnStyle = 'bg-rose-50 border-2 border-rose-400 text-rose-950 ring-2 ring-rose-400 font-bold';
               } else {
-                btnStyle = 'bg-slate-50 border-slate-200 text-slate-400 opacity-50';
+                btnStyle = 'bg-slate-50 border-2 border-slate-200 text-slate-400 opacity-50';
               }
             }
 
@@ -249,6 +263,8 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({ activity, onExit
                       ? 'bg-emerald-500 text-white border-emerald-400'
                       : isAnswered && isSelected
                       ? 'bg-rose-500 text-white border-rose-400'
+                      : !isAnswered && isSelected
+                      ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
                       : 'bg-slate-100 border-slate-200 text-slate-700'
                   }`}
                 >
@@ -264,11 +280,23 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({ activity, onExit
 
         {/* Explanation & Action Footer */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-auto pt-4 border-t border-sky-100">
-          <div className="w-full sm:w-auto flex items-center gap-2">
+          <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
+            {!isAnswered && (
+              <button
+                type="button"
+                onClick={handleSubmitAnswer}
+                disabled={selectedOption === null}
+                className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-base shadow-lg shadow-amber-500/20 hover:brightness-105 active:brightness-95 transition-all cursor-pointer flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 className="w-5 h-5" />
+                <span>Submit Answer</span>
+              </button>
+            )}
+
             {!isAnswered && activity.settings.allowRevealAnswer && (
               <button
                 onClick={handleRevealAnswer}
-                className="px-4 py-2.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-200 text-amber-700 text-sm font-bold flex items-center gap-2 transition-all shadow-xs"
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-amber-50 border border-amber-200 text-amber-700 text-sm font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer"
               >
                 <Eye className="w-4 h-4 text-amber-600" />
                 <span>Reveal Answer</span>
@@ -287,7 +315,7 @@ export const QuizBattleGame: React.FC<QuizBattleGameProps> = ({ activity, onExit
           {isAnswered && (
             <button
               onClick={handleNextQuestion}
-              className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-base shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 hover:scale-105 active:scale-95 transition-all"
+              className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700 text-white font-bold text-base shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 hover:brightness-105 active:brightness-95 transition-all cursor-pointer"
             >
               <span>{currentIndex + 1 < questions.length ? 'Next Question' : 'View Results'}</span>
               <ChevronRight className="w-5 h-5" />

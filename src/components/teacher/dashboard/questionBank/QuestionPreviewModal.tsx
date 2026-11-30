@@ -90,6 +90,7 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
   };
 
   const handleCheckSentence = () => {
+    if (placedWords.length === 0 || placedWords.length < availableWords.length) return;
     const assembled = placedWords.map((p) => p.word).join(' ').trim();
     const target = (question.payload.correctSentence || '').trim();
     const accepted = question.payload.acceptedAnswers || [];
@@ -189,9 +190,9 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
 
             {/* Simulation Type A: Multiple Choice / Reading Passage */}
             {(question.questionType === 'multiple_choice' || question.questionType === 'reading_passage') && (
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                  Select an option to test answer response:
+                  Select an option and submit to test answer response:
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {(question.payload.options || []).map((opt, idx) => {
@@ -207,20 +208,24 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
                       } else {
                         btnStyle = 'bg-slate-50 opacity-50 border-slate-200 text-slate-500';
                       }
+                    } else if (isSelected) {
+                      btnStyle = 'bg-indigo-50 border-indigo-500 text-indigo-950 ring-2 ring-indigo-200 font-bold';
                     }
 
                     return (
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => {
-                          setSelectedOption(idx);
-                          setIsAnswerRevealed(true);
-                        }}
-                        className={`p-3.5 rounded-xl border-2 text-left text-xs font-medium flex items-center justify-between transition-all ${btnStyle}`}
+                        disabled={isAnswerRevealed}
+                        onClick={() => setSelectedOption(idx)}
+                        className={`p-3.5 rounded-xl border-2 text-left text-xs font-medium flex items-center justify-between transition-all cursor-pointer ${btnStyle}`}
                       >
                         <div className="flex items-center gap-2.5">
-                          <span className="w-6 h-6 rounded-lg bg-slate-100 font-bold text-[11px] text-slate-700 flex items-center justify-center shrink-0">
+                          <span className={`w-6 h-6 rounded-lg font-bold text-[11px] flex items-center justify-center shrink-0 ${
+                            isSelected && !isAnswerRevealed
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}>
                             {String.fromCharCode(65 + idx)}
                           </span>
                           <span>{opt}</span>
@@ -235,6 +240,18 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
                     );
                   })}
                 </div>
+
+                {!isAnswerRevealed && (
+                  <button
+                    type="button"
+                    disabled={selectedOption === null}
+                    onClick={() => setIsAnswerRevealed(true)}
+                    className="w-full mt-2 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Submit Answer</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -242,22 +259,22 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
             {question.questionType === 'true_false' && (
               <div className="space-y-3">
                 <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block">
-                  Click TRUE or FALSE to test response:
+                  Select TRUE or FALSE and submit to test response:
                 </span>
                 <div className="grid grid-cols-2 gap-4">
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedTf(true);
-                      setIsAnswerRevealed(true);
-                    }}
-                    className={`py-4 px-6 rounded-2xl border-2 text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
+                    disabled={isAnswerRevealed}
+                    onClick={() => setSelectedTf(true)}
+                    className={`py-4 px-6 rounded-2xl border-2 text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                       isAnswerRevealed
                         ? question.payload.isTrue === true
                           ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-sm'
                           : selectedTf === true
                           ? 'bg-rose-50 border-rose-400 text-rose-900'
                           : 'bg-slate-50 opacity-40 border-slate-200'
+                        : selectedTf === true
+                        ? 'bg-emerald-50 border-emerald-500 text-emerald-900 ring-2 ring-emerald-300 shadow-xs'
                         : 'bg-white hover:bg-emerald-50/60 border-slate-200 text-emerald-700'
                     }`}
                   >
@@ -267,17 +284,17 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedTf(false);
-                      setIsAnswerRevealed(true);
-                    }}
-                    className={`py-4 px-6 rounded-2xl border-2 text-sm font-extrabold flex items-center justify-center gap-2 transition-all ${
+                    disabled={isAnswerRevealed}
+                    onClick={() => setSelectedTf(false)}
+                    className={`py-4 px-6 rounded-2xl border-2 text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                       isAnswerRevealed
                         ? question.payload.isTrue === false
                           ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-sm'
                           : selectedTf === false
                           ? 'bg-rose-50 border-rose-400 text-rose-900'
                           : 'bg-slate-50 opacity-40 border-slate-200'
+                        : selectedTf === false
+                        ? 'bg-rose-50 border-rose-500 text-rose-900 ring-2 ring-rose-300 shadow-xs'
                         : 'bg-white hover:bg-rose-50/60 border-slate-200 text-rose-700'
                     }`}
                   >
@@ -285,6 +302,18 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
                     <span>FALSE</span>
                   </button>
                 </div>
+
+                {!isAnswerRevealed && (
+                  <button
+                    type="button"
+                    disabled={selectedTf === null}
+                    onClick={() => setIsAnswerRevealed(true)}
+                    className="w-full mt-2 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Submit Answer</span>
+                  </button>
+                )}
               </div>
             )}
 
@@ -349,8 +378,8 @@ export const QuestionPreviewModal: React.FC<QuestionPreviewModalProps> = ({
                   <button
                     type="button"
                     onClick={handleCheckSentence}
-                    disabled={placedWords.length === 0}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs disabled:opacity-40 transition-colors"
+                    disabled={placedWords.length === 0 || placedWords.length < availableWords.length}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     Check Assembled Sentence
                   </button>
