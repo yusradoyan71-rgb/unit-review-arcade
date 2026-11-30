@@ -661,6 +661,19 @@ export class ApiService {
     });
   }
 
+  public static async cancelArenaChallenge(params: {
+    sessionToken: string;
+    matchId: string;
+    reason?: 'cancelled' | 'declined';
+  }): Promise<ArenaChallengeResponse> {
+    return this.post<ArenaChallengeResponse>({
+      action: 'arena_cancel_challenge',
+      sessionToken: params.sessionToken,
+      matchId: params.matchId,
+      reason: params.reason || 'cancelled',
+    });
+  }
+
   public static async settleArenaMatch(params: {
     sessionToken: string;
     matchId: string;

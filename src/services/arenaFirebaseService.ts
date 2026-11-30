@@ -258,6 +258,55 @@ export class ArenaFirebaseService {
   }
 
   /**
+   * Decline an incoming challenge at /challenges/{challengeId}
+   */
+  public static async declineChallenge(challengeId: string): Promise<void> {
+    const chRef = ref(db, `challenges/${challengeId}`);
+    await update(chRef, {
+      status: 'declined',
+    });
+  }
+
+  /**
+   * Subscribe to real-time status updates for a specific challenge at /challenges/{challengeId}
+   * Allows the challenger to detect when opponent accepts (status: 'in_progress')
+   * or declines (status: 'declined').
+   */
+  public static subscribeToChallenge(
+    challengeId: string,
+    callback: (challenge: ArenaChallenge | null) => void,
+    onError?: (error: Error) => void
+  ): Unsubscribe {
+    const chRef = ref(db, `challenges/${challengeId}`);
+    const unsubscribe = onValue(
+      chRef,
+      (snapshot) => {
+        const val = snapshot.val();
+        if (!val) {
+          callback(null);
+          return;
+        }
+        callback({
+          challengeId,
+          challenger_id: val.challenger_id,
+          challenger_name: val.challenger_name || `Student ${val.challenger_id}`,
+          opponent_id: val.opponent_id,
+          opponent_name: val.opponent_name || '',
+          stake_xp: (val.stake_xp ?? 0) as ArenaStake,
+          grade: String(val.grade || '7'),
+          status: val.status,
+          createdAt: typeof val.created_at === 'number' ? val.created_at : Date.now(),
+        });
+      },
+      (error) => {
+        console.error('[ArenaFirebaseService] Failed to read challenge:', error);
+        if (onError) onError(error);
+      }
+    );
+    return unsubscribe;
+  }
+
+  /**
    * Subscribe to real-time Battle Room updates at /battles/{battleId}
    */
   public static subscribeToBattle(

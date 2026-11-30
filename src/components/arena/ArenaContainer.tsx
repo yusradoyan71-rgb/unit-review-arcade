@@ -297,11 +297,52 @@ export const ArenaContainer: React.FC<ArenaContainerProps> = ({ onExit = () => {
     };
     setOutgoingChallenge(challenge);
 
-    // Write challenge to Firebase
+    // Client-side challenge synchronization
     ArenaFirebaseService.createChallenge(challenge).catch((err) => {
-      console.error('[Arena] Failed to post challenge to Firebase:', err);
+      console.warn('[Arena] Client challenge sync (handled by backend):', err?.message || err);
     });
   };
+
+  // Subscribe to outgoing challenge status updates (opponent accept / decline / cancel)
+  useEffect(() => {
+    if (!outgoingChallenge) return;
+
+    const unsub = ArenaFirebaseService.subscribeToChallenge(
+      outgoingChallenge.challengeId,
+      (updatedChallenge) => {
+        if (!updatedChallenge) return;
+
+        if (updatedChallenge.status === 'in_progress' || updatedChallenge.status === 'accepted') {
+          // Opponent accepted! Transition to battle screen
+          const targetOpp = opponents.find((o) => o.studentNumber === outgoingChallenge.opponent_id) || {
+            studentNumber: outgoingChallenge.opponent_id,
+            displayName: outgoingChallenge.opponent_name,
+            class: '7-A',
+            grade: outgoingChallenge.grade,
+            level: 3,
+            levelTitle: 'Grammar Knight',
+            status: 'in_battle',
+            avatarSeed: outgoingChallenge.opponent_id,
+          };
+          setOutgoingChallenge(null);
+          startBattle(targetOpp, outgoingChallenge.stake_xp, outgoingChallenge.challengeId);
+        } else if (updatedChallenge.status === 'declined') {
+          // Opponent declined!
+          alert(`${outgoingChallenge.opponent_name || 'Opponent'} declined the challenge.`);
+          setOutgoingChallenge(null);
+        } else if (updatedChallenge.status === 'cancelled') {
+          setOutgoingChallenge(null);
+        }
+      },
+      (err) => {
+        console.error('[Arena] Error watching challenge status:', err);
+      }
+    );
+
+    return () => {
+      unsub();
+    };
+  }, [outgoingChallenge, opponents]);
 
   const handleAcceptChallenge = async (challenge: ArenaChallenge) => {
     // Backend authoritative acceptance
@@ -325,7 +366,7 @@ export const ArenaContainer: React.FC<ArenaContainerProps> = ({ onExit = () => {
       studentNumber: challenge.challenger_id,
       displayName: challenge.challenger_name,
       class: '7-A',
-      grade: '7',
+      grade: challenge.grade || '7',
       level: 3,
       levelTitle: 'Grammar Knight',
       status: 'idle',
@@ -335,15 +376,38 @@ export const ArenaContainer: React.FC<ArenaContainerProps> = ({ onExit = () => {
     startBattle(opponent, challenge.stake_xp, challenge.challengeId);
   };
 
-  const handleDeclineChallenge = (_challenge: ArenaChallenge) => {
+  const handleDeclineChallenge = (challenge: ArenaChallenge) => {
+    const chId = challenge?.challengeId || incomingChallenge?.challengeId;
     setIncomingChallenge(null);
+    if (chId) {
+      ArenaFirebaseService.declineChallenge(chId).catch(() => {});
+      if (sessionToken) {
+        ApiService.cancelArenaChallenge({
+          sessionToken,
+          matchId: chId,
+          reason: 'declined',
+        }).catch((err) => {
+          console.warn('[Arena] Backend decline notice error:', err);
+        });
+      }
+    }
   };
 
-  const handleCancelChallenge = (_challenge: ArenaChallenge) => {
-    if (outgoingChallenge) {
-      ArenaFirebaseService.cancelChallenge(outgoingChallenge.challengeId).catch(() => {});
-    }
+  const handleCancelChallenge = (challenge: ArenaChallenge) => {
+    const chId = challenge?.challengeId || outgoingChallenge?.challengeId;
     setOutgoingChallenge(null);
+    if (chId) {
+      ArenaFirebaseService.cancelChallenge(chId).catch(() => {});
+      if (sessionToken) {
+        ApiService.cancelArenaChallenge({
+          sessionToken,
+          matchId: chId,
+          reason: 'cancelled',
+        }).catch((err) => {
+          console.warn('[Arena] Backend cancellation notice error:', err);
+        });
+      }
+    }
   };
 
   const startBattle = (opponent: ArenaOpponent, stake: ArenaStake, customMatchId?: string) => {

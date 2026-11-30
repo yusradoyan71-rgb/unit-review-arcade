@@ -131,7 +131,7 @@ const mockLockService = {
 };
 
 const mockUtilities = {
-  getUuid: () => 'uuid_' + Math.random().toString(36).substring(2, 8),
+  getUuid: () => Math.random().toString(36).substring(2, 12),
   computeDigest: (algo, str) => {
     const hash = require('crypto').createHash('sha256').update(str).digest();
     return Array.from(hash).map((b) => (b > 127 ? b - 256 : b));

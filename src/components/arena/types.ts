@@ -60,7 +60,7 @@ export interface ArenaChallenge {
   opponent_name: string;
   stake_xp: ArenaStake;
   grade: string;
-  status: 'pending' | 'accepted' | 'declined' | 'cancelled';
+  status: 'pending' | 'accepted' | 'in_progress' | 'declined' | 'cancelled';
   createdAt: number;
 }
 

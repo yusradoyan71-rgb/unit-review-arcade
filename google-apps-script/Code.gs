@@ -561,6 +561,7 @@ function doPost(e) {
         return handleTeacherAwardClassroomPoints(ss, payload);
 
       case "teacher_revert_classroom_point_transaction":
+      case "teacher_revert_classroom_transaction":
         return handleTeacherRevertClassroomPointTransaction(ss, payload);
 
       case "teacher_get_classroom_overview":
@@ -574,6 +575,28 @@ function doPost(e) {
 
       case "teacher_reconcile_classroom_rewards":
         return handleTeacherReconcileClassroomRewards(ss, payload);
+
+      // XP Battle Arena Actions (Authoritative Routing)
+      case "arena_get_status":
+        return typeof handleArenaGetStatus === "function" ? handleArenaGetStatus(ss, payload) : createJsonResponse({ success: false, error: "Arena module not loaded", code: "NOT_LOADED" });
+
+      case "arena_get_custom_token":
+        return typeof handleArenaGetCustomToken === "function" ? handleArenaGetCustomToken(ss, payload) : createJsonResponse({ success: false, error: "Arena module not loaded", code: "NOT_LOADED" });
+
+      case "arena_create_challenge":
+        return typeof handleArenaCreateChallenge === "function" ? handleArenaCreateChallenge(ss, payload) : createJsonResponse({ success: false, error: "Arena module not loaded", code: "NOT_LOADED" });
+
+      case "arena_accept_challenge":
+        return typeof handleArenaAcceptChallenge === "function" ? handleArenaAcceptChallenge(ss, payload) : createJsonResponse({ success: false, error: "Arena module not loaded", code: "NOT_LOADED" });
+
+      case "arena_cancel_challenge":
+        return typeof handleArenaCancelChallenge === "function" ? handleArenaCancelChallenge(ss, payload) : createJsonResponse({ success: false, error: "Arena module not loaded", code: "NOT_LOADED" });
+
+      case "arena_settle_match":
+        return typeof handleBattleArenaSettleMatch === "function" ? handleBattleArenaSettleMatch(ss, payload) : createJsonResponse({ success: false, error: "Arena module not loaded", code: "NOT_LOADED" });
+
+      case "arena_sync_roster":
+        return typeof handleArenaSyncRoster === "function" ? handleArenaSyncRoster(ss, payload) : createJsonResponse({ success: false, error: "Arena module not loaded", code: "NOT_LOADED" });
 
       case "ping":
         return createJsonResponse({ success: true, timestamp: new Date().toISOString(), version: CONFIG.VERSION });
@@ -2803,7 +2826,11 @@ function handleTeacherAddStudent(ss, payload) {
       generatedPin: pin // Revealed once to authenticated teacher
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -2956,7 +2983,11 @@ function handleTeacherBulkImportStudents(ss, payload) {
       importedStudents: importedList
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -3036,7 +3067,11 @@ function handleTeacherUpdateStudent(ss, payload) {
       }
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -3110,7 +3145,11 @@ function handleTeacherResetStudentPin(ss, payload) {
       newPin: newPin // Returned once to authenticated teacher
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -3349,7 +3388,11 @@ function handleTeacherBulkResetStudentPins(ss, payload) {
       code: "INTERNAL_ERROR"
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -4087,7 +4130,11 @@ function handleTeacherSetStudentActive(ss, payload) {
       isActive: isActive
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -4215,7 +4262,11 @@ function handleTeacherArchiveDemoAccounts(ss, payload) {
       archivedCount: archivedCount
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -10123,7 +10174,13 @@ function handleStudentClaimMilestoneReward(ss, payload) {
 
   // 3. Acquire lock strictly for the write operation
   var lock = LockService.getScriptLock();
-  if (!lock.waitLock(15000)) {
+  var lockAcquired = false;
+  try {
+    lockAcquired = lock.tryLock(15000);
+  } catch (lErr) {
+    lockAcquired = false;
+  }
+  if (!lockAcquired) {
     return createJsonResponse({ success: false, error: "System is busy, please retry", code: "LOCK_TIMEOUT" });
   }
 
@@ -10167,7 +10224,11 @@ function handleStudentClaimMilestoneReward(ss, payload) {
       alreadyOwned: false
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -10202,7 +10263,13 @@ function handleTeacherAwardClassroomPoints(ss, payload) {
   var activeYear = getActiveAcademicYear(ss);
 
   var lock = LockService.getScriptLock();
-  if (!lock.waitLock(25000)) {
+  var lockAcquired = false;
+  try {
+    lockAcquired = lock.tryLock(25000);
+  } catch (lockErr) {
+    lockAcquired = false;
+  }
+  if (!lockAcquired) {
     return createJsonResponse({ success: false, error: "Teacher database lock timeout", code: "LOCK_TIMEOUT" });
   }
 
@@ -10264,6 +10331,8 @@ function handleTeacherAwardClassroomPoints(ss, payload) {
     var awardedCount = 0;
     var newTransactions = [];
     var newGrants = [];
+    var rowsToAppend = [];
+    var grantsToAppend = [];
 
     // Rewards definitions
     var rewardDefs = getClassroomRewardDefinitions(ss);
@@ -10329,7 +10398,7 @@ function handleTeacherAwardClassroomPoints(ss, payload) {
         "active"
       ];
 
-      txSheet.appendRow(txRow);
+      rowsToAppend.push(txRow);
       existingIdempKeys[studentIdempKey] = true;
       awardedCount++;
       newTransactions.push({ transactionId: txId, studentNumber: currentStudentNum });
@@ -10344,7 +10413,7 @@ function handleTeacherAwardClassroomPoints(ss, payload) {
           var rwd = rewardDefs[m];
           var targetGrantId = "grnt_" + currentStudentNum + "_" + rwd.id;
           if (newPos >= rwd.requiredPoints && !existingGrantIds[targetGrantId]) {
-            grantsSheet.appendRow([
+            grantsToAppend.push([
               targetGrantId,
               currentStudentNum,
               rwd.id,
@@ -10367,6 +10436,18 @@ function handleTeacherAwardClassroomPoints(ss, payload) {
       }
     }
 
+    // Atomic batch write for point transactions (fast setValues avoids N+1 sheet write lag)
+    if (rowsToAppend.length > 0) {
+      var startRow = txSheet.getLastRow() + 1;
+      txSheet.getRange(startRow, 1, rowsToAppend.length, rowsToAppend[0].length).setValues(rowsToAppend);
+    }
+
+    // Atomic batch write for reward grants
+    if (grantsToAppend.length > 0) {
+      var gStartRow = grantsSheet.getLastRow() + 1;
+      grantsSheet.getRange(gStartRow, 1, grantsToAppend.length, grantsToAppend[0].length).setValues(grantsToAppend);
+    }
+
     return createJsonResponse({
       success: true,
       awardedCount: awardedCount,
@@ -10374,16 +10455,21 @@ function handleTeacherAwardClassroomPoints(ss, payload) {
       categoryName: category.name,
       academicYear: activeYear,
       newGrants: newGrants,
-      batchKey: baseBatchKey
+      batchKey: baseBatchKey,
+      transactions: newTransactions
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
 /**
  * ACTION: teacher_revert_classroom_point_transaction (Teacher Authenticated, Lock Protected)
- * Reverses an existing transaction using the pure append-only accounting ledger.
+ * Reverses an existing transaction or batch of transactions using the pure append-only accounting ledger.
  * Prevents double-reversal and prevents reversing a correction transaction.
  */
 function handleTeacherRevertClassroomPointTransaction(ss, payload) {
@@ -10392,15 +10478,34 @@ function handleTeacherRevertClassroomPointTransaction(ss, payload) {
     return createJsonResponse({ success: false, error: auth.error, code: auth.code });
   }
 
-  var targetTxId = String(payload.transactionId || "").trim();
-  if (!targetTxId) {
-    return createJsonResponse({ success: false, error: "Missing transactionId", code: "BAD_REQUEST" });
+  // Support both single transactionId and batch transactionIds
+  var targetTxIds = [];
+  if (Array.isArray(payload.transactionIds) && payload.transactionIds.length > 0) {
+    for (var idx = 0; idx < payload.transactionIds.length; idx++) {
+      var idStr = String(payload.transactionIds[idx] || "").trim();
+      if (idStr && targetTxIds.indexOf(idStr) === -1) {
+        targetTxIds.push(idStr);
+      }
+    }
+  } else if (payload.transactionId) {
+    var singleId = String(payload.transactionId).trim();
+    if (singleId) targetTxIds = [singleId];
+  }
+
+  if (targetTxIds.length === 0) {
+    return createJsonResponse({ success: false, error: "Missing transactionId or transactionIds", code: "BAD_REQUEST" });
   }
 
   var reason = String(payload.reason || "Administrative correction").trim();
 
   var lock = LockService.getScriptLock();
-  if (!lock.waitLock(25000)) {
+  var lockAcquired = false;
+  try {
+    lockAcquired = lock.tryLock(25000);
+  } catch (lErr) {
+    lockAcquired = false;
+  }
+  if (!lockAcquired) {
     return createJsonResponse({ success: false, error: "Database lock timeout", code: "LOCK_TIMEOUT" });
   }
 
@@ -10425,9 +10530,9 @@ function handleTeacherRevertClassroomPointTransaction(ss, payload) {
     var gradeCol = colMap["grade"] - 1;
     var catNameCol = colMap["category_name"] - 1;
 
-    // 1. Locate Target Transaction & Verify Not Already Reverted
-    var targetRow = null;
-    var alreadyReverted = false;
+    // 1. Index all existing transactions & check existing reversals
+    var rowById = {};
+    var alreadyRevertedMap = {};
 
     for (var i = 1; i < txData.length; i++) {
       var row = txData[i];
@@ -10435,80 +10540,127 @@ function handleTeacherRevertClassroomPointTransaction(ss, payload) {
       var currentOrigId = String(row[origIdCol] || "").trim();
       var currentType = String(row[typeCol] || "").trim();
 
-      if (currentId === targetTxId) {
-        targetRow = row;
+      if (currentId) {
+        rowById[currentId] = row;
       }
-      if (currentOrigId === targetTxId && currentType === "correction") {
-        alreadyReverted = true;
+      if (currentOrigId && currentType === "correction") {
+        alreadyRevertedMap[currentOrigId] = true;
       }
     }
-
-    if (!targetRow) {
-      return createJsonResponse({ success: false, error: "Transaction not found: " + targetTxId, code: "NOT_FOUND" });
-    }
-
-    if (String(targetRow[typeCol] || "").trim() === "correction") {
-      return createJsonResponse({ success: false, error: "Cannot revert an administrative correction transaction", code: "INVALID_OPERATION" });
-    }
-
-    if (alreadyReverted) {
-      return createJsonResponse({
-        success: false,
-        error: "Transaction " + targetTxId + " has already been reversed.",
-        code: "ALREADY_REVERSED"
-      });
-    }
-
-    // 2. Invert values for exact compensating entry
-    var origGross = Number(targetRow[grossCol] || 0);
-    var origPos = Number(targetRow[posCol] || 0);
-    var origNeg = Number(targetRow[negCol] || 0);
-    var studentNumber = String(targetRow[sCol] || "").trim();
-    var academicYear = String(targetRow[yrCol] || "").trim();
-    var origCatName = String(targetRow[catNameCol] || "");
-
-    var reversalTxId = "ctx_rev_" + Date.now() + "_" + Utilities.getUuid().substring(0, 6);
-    var nowIso = new Date().toISOString();
 
     var teacherHash = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, payload.teacherToken)
       .map(function(b) { return (b < 0 ? b + 256 : b).toString(16).padStart(2, "0"); })
       .join("")
       .substring(0, 16);
 
-    var reversalRow = [
-      reversalTxId,
-      "rev_" + targetTxId,
-      academicYear,
-      nowIso,
-      studentNumber,
-      String(targetRow[classCol] || ""),
-      String(targetRow[gradeCol] || ""),
-      "correction_reversal",
-      "Reversal: " + origCatName,
-      "correction",
-      -origGross,
-      -origPos,
-      -origNeg,
-      targetTxId,
-      teacherHash,
-      reason,
-      "active"
-    ];
+    var nowIso = new Date().toISOString();
+    var rowsToAppend = [];
+    var reversedTxIds = [];
+    var affectedStudents = {};
 
-    txSheet.appendRow(reversalRow);
+    for (var k = 0; k < targetTxIds.length; k++) {
+      var tId = targetTxIds[k];
+      var targetRow = rowById[tId];
+
+      if (!targetRow) {
+        if (targetTxIds.length === 1) {
+          return createJsonResponse({ success: false, error: "Transaction not found: " + tId, code: "NOT_FOUND" });
+        }
+        continue;
+      }
+
+      if (String(targetRow[typeCol] || "").trim() === "correction") {
+        if (targetTxIds.length === 1) {
+          return createJsonResponse({ success: false, error: "Cannot revert an administrative correction transaction", code: "INVALID_OPERATION" });
+        }
+        continue;
+      }
+
+      if (alreadyRevertedMap[tId]) {
+        if (targetTxIds.length === 1) {
+          return createJsonResponse({
+            success: false,
+            error: "Transaction " + tId + " has already been reversed.",
+            code: "ALREADY_REVERSED"
+          });
+        }
+        continue;
+      }
+
+      // Invert values for exact compensating entry
+      var origGross = Number(targetRow[grossCol] || 0);
+      var origPos = Number(targetRow[posCol] || 0);
+      var origNeg = Number(targetRow[negCol] || 0);
+      var studentNumber = String(targetRow[sCol] || "").trim();
+      var academicYear = String(targetRow[yrCol] || "").trim();
+      var origCatName = String(targetRow[catNameCol] || "");
+
+      var reversalTxId = "ctx_rev_" + Date.now() + "_" + Utilities.getUuid().substring(0, 6) + "_" + k;
+
+      var reversalRow = [
+        reversalTxId,
+        "rev_" + tId,
+        academicYear,
+        nowIso,
+        studentNumber,
+        String(targetRow[classCol] || ""),
+        String(targetRow[gradeCol] || ""),
+        "correction_reversal",
+        "Reversal: " + origCatName,
+        "correction",
+        -origGross,
+        -origPos,
+        -origNeg,
+        tId,
+        teacherHash,
+        reason,
+        "active"
+      ];
+
+      rowsToAppend.push(reversalRow);
+      alreadyRevertedMap[tId] = true;
+      reversedTxIds.push(tId);
+      if (studentNumber) {
+        affectedStudents[studentNumber] = academicYear;
+      }
+    }
+
+    if (rowsToAppend.length === 0) {
+      return createJsonResponse({
+        success: false,
+        error: "No eligible transactions to reverse (all may have already been reversed)",
+        code: "ALREADY_REVERSED"
+      });
+    }
+
+    // 2. Append rows to sheet
+    if (rowsToAppend.length === 1) {
+      txSheet.appendRow(rowsToAppend[0]);
+    } else {
+      var startRow = txSheet.getLastRow() + 1;
+      txSheet.getRange(startRow, 1, rowsToAppend.length, rowsToAppend[0].length).setValues(rowsToAppend);
+    }
 
     // 3. Return updated student balances
-    var updatedBalances = getStudentClassroomPointsForYear(ss, studentNumber, academicYear);
+    var primaryStudent = Object.keys(affectedStudents)[0] || "";
+    var primaryYear = primaryStudent ? affectedStudents[primaryStudent] : "";
+    var updatedBalances = primaryStudent ? getStudentClassroomPointsForYear(ss, primaryStudent, primaryYear) : null;
 
     return createJsonResponse({
       success: true,
-      reversedTransactionId: targetTxId,
-      reversalTransactionId: reversalTxId,
-      studentNumber: studentNumber,
+      reversedCount: rowsToAppend.length,
+      reversedTransactionIds: reversedTxIds,
+      reversedTransactionId: reversedTxIds[0],
+      reversalTransactionId: rowsToAppend[0][0],
+      studentNumber: primaryStudent,
       updatedBalances: updatedBalances
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -10862,7 +11014,13 @@ function handleTeacherManageClassroomCategories(ss, payload) {
   }
 
   var lock = LockService.getScriptLock();
-  if (!lock.waitLock(25000)) {
+  var lockAcquired = false;
+  try {
+    lockAcquired = lock.tryLock(25000);
+  } catch (lErr) {
+    lockAcquired = false;
+  }
+  if (!lockAcquired) {
     return createJsonResponse({ success: false, error: "Database lock timeout", code: "LOCK_TIMEOUT" });
   }
 
@@ -10972,7 +11130,11 @@ function handleTeacherManageClassroomCategories(ss, payload) {
 
     return createJsonResponse({ success: false, error: "Unsupported operation: " + operation, code: "BAD_REQUEST" });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
 
@@ -11075,9 +11237,14 @@ function handleTeacherReconcileClassroomRewards(ss, payload) {
     });
   }
 
-  // 2. Write Phase (Acquires lock strictly to append missing rows)
   var lock = LockService.getScriptLock();
-  if (!lock.waitLock(10000)) {
+  var lockAcquired = false;
+  try {
+    lockAcquired = lock.tryLock(10000);
+  } catch (lErr) {
+    lockAcquired = false;
+  }
+  if (!lockAcquired) {
     return createJsonResponse({ success: false, error: "Database lock timeout", code: "LOCK_TIMEOUT" });
   }
 
@@ -11123,6 +11290,10 @@ function handleTeacherReconcileClassroomRewards(ss, payload) {
       academicYear: activeYear
     });
   } finally {
-    lock.releaseLock();
+    try {
+      lock.releaseLock();
+    } catch (relErr) {
+      // ignore
+    }
   }
 }
