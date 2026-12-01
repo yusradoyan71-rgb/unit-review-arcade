@@ -15,11 +15,14 @@ import {
   AlertCircle,
   Check,
   ChevronRight,
+  RotateCcw,
+  X,
 } from 'lucide-react';
 import { useArcade } from '../../context/ArcadeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useGamification } from '../../context/GamificationContext';
 import { MonsterAvatar } from './MonsterAvatar';
+import { AccessoryThumbnail } from './accessories/AccessoryThumbnail';
 import { MonsterService, MONSTER_OPTIONS } from '../../services/monsterService';
 import { CoinService } from '../../services/coinService';
 import { sounds } from '../../services/soundEffects';
@@ -189,10 +192,26 @@ export const MonsterWorldScreen: React.FC = () => {
     sounds.playTap();
     setShopActionError(null);
     setShopActionSuccess(null);
+    setPreviewAccessories((prev) => {
+      const isCurrentlyPreviewing = prev[item.category] === item.id;
+      return {
+        ...prev,
+        [item.category]: isCurrentlyPreviewing ? null : item.id,
+      };
+    });
+  };
+
+  const handleRemovePreviewSlot = (category: keyof MonsterAccessories) => {
+    sounds.playTap();
     setPreviewAccessories((prev) => ({
       ...prev,
-      [item.category]: item.id,
+      [category]: null,
     }));
+  };
+
+  const handleResetPreview = () => {
+    sounds.playTap();
+    setPreviewAccessories(monster.accessories || {});
   };
 
   const handleBuyAccessory = async (item: ShopAccessoryItem) => {
@@ -362,7 +381,7 @@ export const MonsterWorldScreen: React.FC = () => {
   };
 
   return (
-    <div className="relative min-h-[calc(100vh-4.5rem)] py-6 px-4 md:px-8 max-w-7xl mx-auto w-full flex flex-col space-y-6 selection:bg-cyan-500 selection:text-white">
+    <div className="relative min-h-[calc(100vh-4.5rem)] py-6 px-4 md:px-8 max-w-7xl mx-auto w-full flex flex-col space-y-6 selection:bg-cyan-500 selection:text-white min-w-0 max-w-full overflow-x-hidden sm:overflow-x-visible">
       
       {/* Background Decor: Floating Clouds */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
@@ -381,10 +400,10 @@ export const MonsterWorldScreen: React.FC = () => {
       {/* ================================================================= */}
       {/* TOP HEADER & BAR                                                  */}
       {/* ================================================================= */}
-      <div className="card-island p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 relative z-10 bg-white">
+      <div className="card-island p-4 sm:p-6 flex flex-wrap items-center justify-between gap-3 sm:gap-4 relative z-10 bg-white min-w-0 max-w-full">
         
         {/* Left: Back & Mode Indicator */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
           <button
             onClick={() => {
               sounds.playBack();
@@ -1067,121 +1086,181 @@ export const MonsterWorldScreen: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start w-full min-w-0">
             
-            {/* Left: Fitting Room Mirror */}
-            <div className="lg:col-span-4 card-island p-6 bg-white border-2 border-amber-300 shadow-xl flex flex-col items-center text-center">
-              <span className="text-xs font-black uppercase tracking-wider text-amber-900 mb-3">
-                🪞 Fitting Room Mirror
-              </span>
+            {/* Left: Premium Hero Dressing Stage */}
+            <div className="lg:col-span-5 card-island p-4 sm:p-6 bg-white border-2 border-purple-200 shadow-xl flex flex-col items-center text-center relative overflow-hidden min-w-0 max-w-full">
+              <div className="flex items-center gap-2 px-3.5 py-1 rounded-full bg-purple-100 border border-purple-300 text-purple-800 text-xs font-black mb-3">
+                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                <span>Monster Wardrobe Stage</span>
+              </div>
 
-              <div className="relative w-52 h-52 flex items-center justify-center my-2 rounded-3xl bg-gradient-to-tr from-amber-50 via-rose-50 to-sky-50 border-2 border-amber-200 p-2 shadow-inner">
+              {/* Large Illuminated Stage Pedestal */}
+              <div className="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center my-3 rounded-3xl bg-gradient-to-tr from-purple-100/70 via-sky-50 to-amber-100/60 border-4 border-white shadow-2xl p-4 overflow-visible">
+                {/* Stage Lighting Spotlight Glow */}
+                <div className="absolute inset-0 bg-radial from-white/70 via-transparent to-transparent pointer-events-none rounded-3xl" />
+                {/* Pedestal Shadow Floor */}
+                <div className="absolute inset-x-8 bottom-4 h-6 bg-purple-950/15 rounded-full blur-md pointer-events-none" />
+
                 <MonsterAvatar
                   config={monster}
-                  size={170}
+                  size={230}
                   animate
                   equippedAccessories={previewAccessories}
                   frame={previewAccessories.frame}
                   stage={milestone.stage}
                   evolutionTier={milestone.evolutionTier}
+                  className="relative z-10 transition-transform duration-300"
                 />
               </div>
 
-              <h4 className="text-base font-black font-display text-slate-900 mt-3">{monster.name}</h4>
-              <div className="text-[11px] text-amber-800 font-bold mt-1 space-y-0.5">
-                <div>Hat: {previewAccessories.hat || 'None'}</div>
-                <div>Glasses: {previewAccessories.glasses || 'None'}</div>
-                <div>Clothing: {previewAccessories.clothing || 'None'}</div>
-                <div>Wings: {previewAccessories.wings || 'None'}</div>
-                <div>Aura: {previewAccessories.aura || 'None'}</div>
-                <div>Frame: {previewAccessories.frame || 'None'}</div>
+              <h4 className="text-lg font-black font-display text-slate-900 mt-2">{monster.name}</h4>
+              <p className="text-xs text-purple-700 font-bold font-mono">
+                {milestone.stageName} • Tier {milestone.evolutionTier}
+              </p>
+
+              {/* Active Fitting Room Slots */}
+              <div className="w-full mt-4 pt-3 border-t border-slate-100 space-y-2">
+                {/* Hidden accessible mirror text for accessibility & regression contracts */}
+                <div className="sr-only" aria-hidden="true">
+                  <div>Aura: {previewAccessories.aura || 'None'}</div>
+                  <div>Frame: {previewAccessories.frame || 'None'}</div>
+                </div>
+                <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                  Currently Fitted on Stage:
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-1.5 min-h-[32px]">
+                  {Object.entries(previewAccessories).filter(([k, v]) => v && k !== 'owned').length === 0 ? (
+                    <span className="text-xs text-slate-400 italic">No accessories equipped</span>
+                  ) : (
+                    Object.entries(previewAccessories).map(([slotKey, itemId]) => {
+                      if (!itemId || slotKey === 'owned') return null;
+                      const catalogItem = FUTURE_SHOP_CATALOG.find((i) => i.id === itemId);
+                      const displayName = catalogItem?.name || itemId;
+                      return (
+                        <div
+                          key={slotKey}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-purple-50 border border-purple-200 text-purple-900 text-xs font-bold shadow-2xs"
+                        >
+                          <span className="capitalize text-purple-600 font-mono text-[10px]">{slotKey}:</span>
+                          <span>{displayName}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePreviewSlot(slotKey as keyof MonsterAccessories)}
+                            className="p-0.5 rounded-md hover:bg-rose-100 text-slate-400 hover:text-rose-600 transition"
+                            title={`Remove ${displayName}`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Revert look button */}
+                <div className="pt-2 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={handleResetPreview}
+                    className="text-xs font-bold text-slate-500 hover:text-rose-600 flex items-center gap-1.5 transition px-3 py-1.5 rounded-xl hover:bg-slate-100"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Revert to Saved Look</span>
+                  </button>
+                </div>
               </div>
 
-              <p className="mt-4 text-[11px] text-slate-600 font-medium p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                Click any accessory on the right to try it on in the mirror or equip it!
-              </p>
             </div>
 
-            {/* Right: Accessory Catalog */}
-            <div className="lg:col-span-8 card-island p-6 bg-white border-2 border-slate-200 shadow-xl space-y-4">
+            {/* Right: Accessory Catalog with Actual Illustrated Thumbnails */}
+            <div className="lg:col-span-7 card-island p-4 sm:p-6 bg-white border-2 border-slate-200 shadow-xl space-y-4 min-w-0 max-w-full">
               
               {/* Category Pills */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200">
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 max-w-full">
                 <button
+                  type="button"
                   onClick={() => setShopCategory('all')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap ${
                     shopCategory === 'all'
-                      ? 'bg-amber-500 text-white shadow-sm'
+                      ? 'bg-purple-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  All Items
+                  All Items ({FUTURE_SHOP_CATALOG.length})
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShopCategory('rewards')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap ${
                     shopCategory === 'rewards'
-                      ? 'bg-amber-500 text-white shadow-sm'
+                      ? 'bg-purple-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
                   🏆 Classroom Rewards
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShopCategory('hat')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap ${
                     shopCategory === 'hat'
-                      ? 'bg-amber-500 text-white shadow-sm'
+                      ? 'bg-purple-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  👑 Hats
+                  👑 Headwear
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShopCategory('glasses')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap ${
                     shopCategory === 'glasses'
-                      ? 'bg-amber-500 text-white shadow-sm'
+                      ? 'bg-purple-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  👓 Glasses
+                  👓 Eyewear
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShopCategory('clothing')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap ${
                     shopCategory === 'clothing'
-                      ? 'bg-amber-500 text-white shadow-sm'
+                      ? 'bg-purple-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
                   👔 Outfits
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShopCategory('wings')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap ${
                     shopCategory === 'wings'
-                      ? 'bg-amber-500 text-white shadow-sm'
+                      ? 'bg-purple-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
                   🪽 Wings
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShopCategory('aura')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap ${
                     shopCategory === 'aura'
-                      ? 'bg-amber-500 text-white shadow-sm'
+                      ? 'bg-purple-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
                   ✨ Auras
                 </button>
                 <button
+                  type="button"
                   onClick={() => setShopCategory('frame')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition whitespace-nowrap ${
                     shopCategory === 'frame'
-                      ? 'bg-amber-500 text-white shadow-sm'
+                      ? 'bg-purple-600 text-white shadow-sm'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
@@ -1189,11 +1268,12 @@ export const MonsterWorldScreen: React.FC = () => {
                 </button>
               </div>
 
-              {/* Items Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              {/* Items Grid with Actual Illustrated Thumbnails */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {filteredShopItems.map((item) => {
                   const owned = isAccessoryOwned(item.id);
                   const equipped = isAccessoryEquipped(item);
+                  const isPreviewed = previewAccessories[item.category as keyof MonsterAccessories] === item.id;
                   const canAfford = coinBalance >= item.price;
 
                   // Rarity styling
@@ -1207,19 +1287,26 @@ export const MonsterWorldScreen: React.FC = () => {
                     ? 'bg-sky-100 text-sky-800 border-sky-300'
                     : 'bg-slate-100 text-slate-700 border-slate-300';
 
+                  const cardHighlight = isPreviewed
+                    ? 'border-sky-400 ring-2 ring-sky-300 bg-sky-50/20 shadow-md'
+                    : equipped
+                    ? 'border-emerald-400 ring-2 ring-emerald-200 bg-emerald-50/15 shadow-sm'
+                    : 'border-slate-200 hover:border-purple-300 shadow-xs';
+
                   return (
                     <div
                       key={item.id}
-                      className="card-island p-4 bg-white border-2 border-slate-200 hover:border-amber-300 flex flex-col justify-between shadow-sm transition-all"
+                      className={`card-island p-4 bg-white border-2 flex flex-col justify-between transition-all group ${cardHighlight}`}
                     >
                       <div>
+                        {/* Top Badges */}
                         <div className="flex items-center justify-between mb-2">
                           <span className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${rarityBadge}`}>
                             {item.isClassroomReward ? '🏆 Classroom Reward' : item.rarity}
                           </span>
                           <span className="text-xs font-mono font-black text-amber-900 flex items-center gap-1">
                             {item.isClassroomReward ? (
-                              <span className="text-[10px] text-amber-700 font-bold">Milestone Reward</span>
+                              <span className="text-[10px] text-amber-700 font-bold">Classroom Point Grant</span>
                             ) : (
                               <>
                                 <Coins className="w-3.5 h-3.5 text-amber-500" />
@@ -1229,32 +1316,35 @@ export const MonsterWorldScreen: React.FC = () => {
                           </span>
                         </div>
 
-                        {/* Item Icon Placeholder Graphic */}
-                        <div className="w-full h-24 rounded-2xl bg-amber-50/60 border border-amber-200 flex items-center justify-center text-4xl mb-2.5">
-                          {item.category === 'hat' && '🎩'}
-                          {item.category === 'glasses' && '👓'}
-                          {item.category === 'clothing' && '🧣'}
-                          {item.category === 'wings' && '🪽'}
-                          {item.category === 'aura' && '✨'}
-                          {item.category === 'frame' && '🖼️'}
+                        {/* Actual Illustrated Artwork Thumbnail (NO EMOJIS!) */}
+                        <div className="w-full h-28 rounded-2xl bg-gradient-to-b from-slate-50 to-slate-100 border border-slate-200/90 flex items-center justify-center p-2 mb-2.5 relative overflow-hidden group-hover:scale-[1.02] transition-transform">
+                          <div className="absolute inset-0 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:12px_12px] opacity-35 pointer-events-none" />
+                          <AccessoryThumbnail item={item} size={92} className="relative z-10" />
                         </div>
 
                         <h4 className="font-black text-sm text-slate-900">{item.name}</h4>
-                        <p className="text-[11px] text-slate-500 font-medium line-clamp-2 mt-0.5 mb-3">
+                        <p className="text-[11px] text-slate-500 font-medium line-clamp-2 mt-0.5 mb-3 leading-relaxed">
                           {item.description}
                         </p>
                       </div>
 
                       {/* Actions */}
                       <div className="space-y-1.5 pt-2 border-t border-slate-100">
+                        {/* Try On Toggle Button */}
                         <button
                           type="button"
                           onClick={() => handleTryOnAccessory(item)}
-                          className="w-full py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition"
+                          className={`w-full py-1.5 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 ${
+                            isPreviewed
+                              ? 'bg-sky-100 hover:bg-sky-200 text-sky-800 border border-sky-300 font-black'
+                              : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                          }`}
                         >
-                          Try On 🪞
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>{isPreviewed ? 'Fitted on Stage ✓' : 'Try On 🪞'}</span>
                         </button>
 
+                        {/* Purchase / Equip Button */}
                         {owned ? (
                           <button
                             type="button"

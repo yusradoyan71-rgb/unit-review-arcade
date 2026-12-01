@@ -1,6 +1,82 @@
 import React from 'react';
 import type { MonsterConfig, MonsterBodyColor, MonsterLifecycleStage, MonsterAccessories } from '../../types/monster';
 import { DEFAULT_MONSTER_CONFIG } from '../../types/monster';
+import { getSocketTransform } from './accessorySockets';
+import {
+  ImperialRoyalCrown,
+  PartyConeHat,
+  StarlightTiara,
+  SorcererHat,
+  CelestialArchonDiadem,
+  CozyWinterBeanie,
+  StreetRebelSnapback,
+  MasterChefToque,
+  ProGamerHeadset,
+  SpringBlossomWreath,
+  SleuthDetectiveFedora,
+  WarlordHornedHelm,
+  CorsairCaptainTricorne,
+} from './accessories/HeadwearCollection';
+import {
+  CyberStarShades,
+  StudySpectacles,
+  RetroHeartShades,
+  ClassicNerdFrames,
+  PixelBossShades,
+  MaverickGoldAviators,
+  AristocratGoldenMonocle,
+  SteampunkClockworkGoggles,
+  HoloGridCyberVisor,
+  AquaExplorerSnorkelMask,
+} from './accessories/EyewearCollection';
+import {
+  WinterExpeditionScarf,
+  DapperBowtie,
+  ArcadeChampionCape,
+  StreetwearPastelHoodie,
+  TropicalAlohaShirt,
+  CollegiateLettermanJacket,
+  FestiveReindeerSweater,
+  AdventureUtilityVest,
+  ShadowShinobiWrap,
+  SovereignErmineMantle,
+  OdysseySpaceSuitRig,
+} from './accessories/OutfitsCollection';
+import {
+  EtherealFairyWings,
+  GlimmerWings,
+  CosmicPhoenixWings,
+  MonarchButterflyWings,
+  VampireBatWings,
+  ClockworkGliderWings,
+  InfernalDrakeWings,
+  SeraphimAngelWings,
+  MechaJetThrusterWings,
+  GlacialCrystalWings,
+  SylvanSpriteLeafWings,
+} from './accessories/WingsCollection';
+import {
+  RadiantSolarFlare,
+  PlasmaThunderstormAura,
+  SakuraBlossomWhirlwind,
+  SweetValentineHeartsAura,
+  BlazingPyroclasticInferno,
+  OceanicCoralBubbleAura,
+  DeepSpaceGalaxyNebula,
+  ArchaicRunicSigilCircle,
+  CyberpunkDigitalGlitchStream,
+} from './accessories/AurasCollection';
+import {
+  SilverStarFrame,
+  ImperialGoldenLaurelFrame,
+  EnchantedBrambleVineFrame,
+  HexagonalCyberpunkNeonBorder,
+  ClockworkGearworkBrassFrame,
+  GlacialIceCrystalBorder,
+  SynthwaveRetroSunsetFrame,
+  EventHorizonCosmicPortal,
+  SovereignGildedBaroqueFrame,
+} from './accessories/FramesCollection';
 
 export interface MonsterAvatarProps {
   config?: MonsterConfig;
@@ -96,6 +172,13 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
           </linearGradient>
           <filter id="shadow-blur" x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="3" />
+          </filter>
+          <filter id="soft-glow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="2.5" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
           </filter>
 
           {/* Classroom Behavior Reward Gradients (Phase 3.4D) */}
@@ -222,30 +305,18 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
           /* CASE 3: HATCHED MONSTER (TIERS 1 - 4 + ACCESSORIES)               */
           /* ================================================================= */
           <g>
-            {/* LAYER 1: CLASSROOM REWARD — LEGENDARY AURA (Behind Monster, Wings, and Shadow) */}
-            {accessories.aura === 'aura_legendary' && (
-              <g className="aura-legendary-glow select-none pointer-events-none">
-                {/* Outer shimmering energy field */}
-                <ellipse cx="100" cy="115" rx="88" ry="78" fill={`url(#${auraGradId})`} opacity="0.6" filter="url(#shadow-blur)" />
-                {/* Secondary warm gold pulsing halo */}
-                <ellipse cx="100" cy="115" rx="76" ry="68" fill={`url(#${auraInnerGradId})`} opacity="0.75" />
-                {/* Radiant energy rings */}
-                <ellipse cx="100" cy="115" rx="82" ry="72" stroke="#fde047" strokeWidth="2.5" strokeDasharray="6 8" fill="none" opacity="0.85" />
-                <ellipse cx="100" cy="115" rx="68" ry="60" stroke="#fef08a" strokeWidth="1.5" strokeDasharray="3 5" fill="none" opacity="0.9" />
-                {/* Mystical Starlight Motes */}
-                <g fill="#ffffff">
-                  {/* Top star sparkle */}
-                  <polygon points="100,16 102.5,25 111,27.5 102.5,30 100,39 97.5,30 89,27.5 97.5,25" />
-                  {/* Left star sparkle */}
-                  <polygon points="26,75 28.5,81 35,83.5 28.5,86 26,92 23.5,86 17,83.5 23.5,81" />
-                  {/* Right star sparkle */}
-                  <polygon points="174,75 176.5,81 183,83.5 176.5,86 174,92 171.5,86 165,83.5 171.5,81" />
-                  {/* Lower floating energy motes */}
-                  <circle cx="36" cy="150" r="3.5" fill="#fde047" />
-                  <circle cx="164" cy="150" r="3.5" fill="#fde047" />
-                  <circle cx="50" cy="45" r="2.5" fill="#fef08a" />
-                  <circle cx="150" cy="45" r="2.5" fill="#fef08a" />
-                </g>
+            {/* LAYER 1: CLASSROOM REWARD — LEGENDARY AURA & EXPANDED AURAS (Behind Monster, Wings, and Shadow) */}
+            {accessories.aura && (
+              <g transform={getSocketTransform(config.bodyShape, 'aura')}>
+                {accessories.aura === 'aura_legendary' && <RadiantSolarFlare uniqueId={auraGradId} />}
+                {accessories.aura === 'aura_lightning_storm' && <PlasmaThunderstormAura uniqueId={auraGradId} />}
+                {accessories.aura === 'aura_cherry_blossom' && <SakuraBlossomWhirlwind uniqueId={auraGradId} />}
+                {accessories.aura === 'aura_heart_love' && <SweetValentineHeartsAura uniqueId={auraGradId} />}
+                {accessories.aura === 'aura_fire_inferno' && <BlazingPyroclasticInferno uniqueId={auraGradId} />}
+                {accessories.aura === 'aura_bubble_splash' && <OceanicCoralBubbleAura uniqueId={auraGradId} />}
+                {accessories.aura === 'aura_cosmic_nebula' && <DeepSpaceGalaxyNebula uniqueId={auraGradId} />}
+                {accessories.aura === 'aura_golden_runes' && <ArchaicRunicSigilCircle uniqueId={auraGradId} />}
+                {accessories.aura === 'aura_glitch_matrix' && <CyberpunkDigitalGlitchStream uniqueId={auraGradId} />}
               </g>
             )}
 
@@ -253,67 +324,20 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
             <ellipse cx="100" cy="180" rx="55" ry="10" fill="#0f172a" opacity="0.18" filter="url(#shadow-blur)" />
 
             {/* 2. ACCESSORY WINGS OR EVOLUTION WINGS (Behind body) */}
-            {/* LAYER 2: CLASSROOM REWARD — MAGIC WINGS */}
-            {accessories.wings === 'wings_magic' && (
-              <g stroke="#7e22ce" strokeWidth="2.5">
-                {/* Left Magic Wing Outer */}
-                <path
-                  d="M 45 105 C 10 55 -10 32 8 20 C 26 8 46 48 50 100 Z"
-                  fill={`url(#${wingGradLId})`}
-                  opacity="0.92"
-                />
-                {/* Left Inner Feathers */}
-                <path
-                  d="M 47 112 C 18 80 5 62 18 52 C 32 42 48 75 50 115 Z"
-                  fill="#c084fc"
-                  opacity="0.85"
-                />
-                <path
-                  d="M 49 118 C 28 102 20 92 28 85 C 38 78 50 100 50 122 Z"
-                  fill="#f472b6"
-                  opacity="0.85"
-                />
-                {/* Left Wing Starlight Vein */}
-                <path d="M 46 100 Q 18 50 12 28" stroke="#ffffff" strokeWidth="1.5" fill="none" opacity="0.9" />
-                <circle cx="10" cy="22" r="3" fill="#fde047" stroke="#ca8a04" strokeWidth="1" />
-
-                {/* Right Magic Wing Outer */}
-                <path
-                  d="M 155 105 C 190 55 210 32 192 20 C 174 8 154 48 150 100 Z"
-                  fill={`url(#${wingGradRId})`}
-                  opacity="0.92"
-                />
-                {/* Right Inner Feathers */}
-                <path
-                  d="M 153 112 C 182 80 195 62 182 52 C 168 42 152 75 150 115 Z"
-                  fill="#c084fc"
-                  opacity="0.85"
-                />
-                <path
-                  d="M 151 118 C 172 102 180 92 172 85 C 162 78 150 100 150 122 Z"
-                  fill="#f472b6"
-                  opacity="0.85"
-                />
-                {/* Right Wing Starlight Vein */}
-                <path d="M 154 100 Q 182 50 188 28" stroke="#ffffff" strokeWidth="1.5" fill="none" opacity="0.9" />
-                <circle cx="190" cy="22" r="3" fill="#fde047" stroke="#ca8a04" strokeWidth="1" />
-              </g>
-            )}
-            {accessories.wings === 'wings_fairy' && (
-              <g opacity="0.85">
-                <path d="M 45 105 C 15 70 5 45 25 35 C 45 25 55 60 50 100 Z" fill="#67e8f9" stroke="#0891b2" strokeWidth="2" opacity="0.85" />
-                <path d="M 48 115 C 20 120 10 145 25 155 C 40 165 52 140 50 120 Z" fill="#f472b6" stroke="#db2777" strokeWidth="2" opacity="0.75" />
-                <path d="M 155 105 C 185 70 195 45 175 35 C 155 25 145 60 150 100 Z" fill="#67e8f9" stroke="#0891b2" strokeWidth="2" opacity="0.85" />
-                <path d="M 152 115 C 180 120 190 145 175 155 C 160 165 148 140 150 120 Z" fill="#f472b6" stroke="#db2777" strokeWidth="2" opacity="0.75" />
-              </g>
-            )}
-
-            {accessories.wings === 'wings_cosmic_phoenix' && (
-              <g stroke="#ca8a04" strokeWidth="2.5">
-                <path d="M 45 105 C 10 65 -5 40 0 55 C 5 85 25 115 48 128 Z" fill="#f97316" />
-                <path d="M 48 110 C 25 80 15 65 20 75 C 25 95 38 118 50 125 Z" fill="#facc15" />
-                <path d="M 155 105 C 190 65 205 40 200 55 C 195 85 175 115 152 128 Z" fill="#f97316" />
-                <path d="M 152 110 C 175 80 185 65 180 75 C 175 95 162 118 150 125 Z" fill="#facc15" />
+            {/* LAYER 2: ETHEREAL FAIRY & MAGIC WINGS + EXPANDED WINGS */}
+            {accessories.wings && (
+              <g transform={getSocketTransform(config.bodyShape, 'wings')}>
+                {accessories.wings === 'wings_magic' && <EtherealFairyWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_fairy' && <GlimmerWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_cosmic_phoenix' && <CosmicPhoenixWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_monarch_butterfly' && <MonarchButterflyWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_bat_vampire' && <VampireBatWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_steampunk_glider' && <ClockworkGliderWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_dragon_infernal' && <InfernalDrakeWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_angel_holy' && <SeraphimAngelWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_cyber_mecha' && <MechaJetThrusterWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_crystal_prism' && <GlacialCrystalWings uniqueId={wingGradLId} />}
+                {accessories.wings === 'wings_leaf_nature' && <SylvanSpriteLeafWings uniqueId={wingGradLId} />}
               </g>
             )}
 
@@ -322,19 +346,6 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
               <g fill="#ec4899" stroke="#9d174d" strokeWidth="2.5" opacity="0.9">
                 <path d="M 50 110 C 20 80 5 60 0 75 C 5 95 25 120 48 130 Z" />
                 <path d="M 150 110 C 180 80 195 60 200 75 C 195 95 175 120 152 130 Z" />
-              </g>
-            )}
-
-            {/* 3. ACCESSORY CLOTHING BACK LAYER (e.g. Hero Cape) */}
-            {accessories.clothing === 'cloth_hero_cape' && (
-              <g>
-                <path
-                  d="M 60 115 Q 45 150 35 178 Q 70 172 100 174 Q 130 172 165 178 Q 155 150 140 115"
-                  fill="#6366f1"
-                  stroke="#3730a3"
-                  strokeWidth="2.5"
-                  opacity="0.88"
-                />
               </g>
             )}
 
@@ -689,178 +700,88 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
               <circle cx="100" cy="128" r="5" fill="#0f172a" />
             )}
 
-            {/* 11. ACCESSORY CLOTHING FRONT LAYER */}
-            {accessories.clothing === 'cloth_bowtie' && (
-              <g>
-                <polygon points="86,132 100,137 86,142" fill="#e11d48" stroke="#881337" strokeWidth="1.5" />
-                <polygon points="114,132 100,137 114,142" fill="#e11d48" stroke="#881337" strokeWidth="1.5" />
-                <circle cx="100" cy="137" r="3.5" fill="#fbbf24" stroke="#d97706" strokeWidth="1" />
+            {/* 11. ACCESSORY CLOTHING FRONT LAYER (With Body Socket Transform) */}
+            {accessories.clothing && (
+              <g transform={getSocketTransform(config.bodyShape, 'clothing')}>
+                {accessories.clothing === 'cloth_scarf' && <WinterExpeditionScarf uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_bowtie' && <DapperBowtie uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_hero_cape' && <ArcadeChampionCape uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_hoodie_urban' && <StreetwearPastelHoodie uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_hawaiian_shirt' && <TropicalAlohaShirt uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_varsity_jacket' && <CollegiateLettermanJacket uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_winter_sweater' && <FestiveReindeerSweater uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_tactical_vest' && <AdventureUtilityVest uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_ninja_gi' && <ShadowShinobiWrap uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_royal_mantle' && <SovereignErmineMantle uniqueId={gradientId} />}
+                {accessories.clothing === 'cloth_astronaut_suit' && <OdysseySpaceSuitRig uniqueId={gradientId} />}
               </g>
             )}
 
-            {accessories.clothing === 'cloth_scarf' && (
-              <g>
-                <path d="M 68 126 Q 100 136 132 126 Q 134 138 128 143 Q 100 150 72 143 Z" fill="#0ea5e9" stroke="#0369a1" strokeWidth="2" />
-                <path d="M 78 138 L 74 162 L 90 162 L 92 140 Z" fill="#38bdf8" stroke="#0369a1" strokeWidth="1.5" />
-                <line x1="76" y1="162" x2="76" y2="167" stroke="#0284c7" strokeWidth="2" />
-                <line x1="82" y1="162" x2="82" y2="167" stroke="#0284c7" strokeWidth="2" />
-                <line x1="88" y1="162" x2="88" y2="167" stroke="#0284c7" strokeWidth="2" />
+            {/* 12. ACCESSORY GLASSES LAYER (With Body Socket Transform) */}
+            {accessories.glasses && (
+              <g transform={getSocketTransform(config.bodyShape, 'glasses')}>
+                {accessories.glasses === 'glasses_star' && <CyberStarShades uniqueId={gradientId} />}
+                {accessories.glasses === 'glasses_round' && <StudySpectacles uniqueId={gradientId} />}
+                {accessories.glasses === 'glasses_heart' && <RetroHeartShades uniqueId={gradientId} />}
+                {accessories.glasses === 'glasses_nerd_tape' && <ClassicNerdFrames uniqueId={gradientId} />}
+                {accessories.glasses === 'glasses_pixel_deal_with_it' && <PixelBossShades uniqueId={gradientId} />}
+                {accessories.glasses === 'glasses_aviator' && <MaverickGoldAviators uniqueId={gradientId} />}
+                {accessories.glasses === 'glasses_monocle_fancy' && <AristocratGoldenMonocle uniqueId={gradientId} />}
+                {accessories.glasses === 'glasses_steampunk_goggles' && <SteampunkClockworkGoggles uniqueId={gradientId} />}
+                {accessories.glasses === 'glasses_vr_visor' && <HoloGridCyberVisor uniqueId={gradientId} />}
+                {accessories.glasses === 'glasses_snorkel_mask' && <AquaExplorerSnorkelMask uniqueId={gradientId} />}
               </g>
             )}
 
-            {accessories.clothing === 'cloth_hero_cape' && (
-              <g>
-                <path d="M 72 124 Q 100 132 128 124" stroke="#fbbf24" strokeWidth="3" fill="none" />
-                <circle cx="100" cy="128" r="4" fill="#fbbf24" stroke="#b45309" strokeWidth="1.5" />
+            {/* 13. ACCESSORY HAT LAYER (With Body Socket Transform) */}
+            {accessories.hat && (
+              <g transform={getSocketTransform(config.bodyShape, 'hat')}>
+                {accessories.hat === 'hat_monster_crown' && <ImperialRoyalCrown uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_party' && <PartyConeHat uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_crown_bronze' && <StarlightTiara uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_wizard' && <SorcererHat uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_celestial_crown' && <CelestialArchonDiadem uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_beanie_cozy' && <CozyWinterBeanie uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_baseball_cap' && <StreetRebelSnapback uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_chef_toque' && <MasterChefToque uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_gamer_headset' && <ProGamerHeadset uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_flower_crown' && <SpringBlossomWreath uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_detective_fedora' && <SleuthDetectiveFedora uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_viking_helm' && <WarlordHornedHelm uniqueId={crownGradId} />}
+                {accessories.hat === 'hat_pirate_tricorne' && <CorsairCaptainTricorne uniqueId={crownGradId} />}
               </g>
             )}
 
-            {/* 12. ACCESSORY GLASSES LAYER */}
-            {accessories.glasses === 'glasses_round' && (
-              <g stroke="#0284c7" strokeWidth="3" fill="rgba(224, 242, 254, 0.4)">
-                <circle cx="76" cy="100" r="17" />
-                <circle cx="124" cy="100" r="17" />
-                <line x1="93" y1="100" x2="107" y2="100" strokeWidth="3" />
-                <line x1="59" y1="98" x2="50" y2="92" strokeWidth="2.5" />
-                <line x1="141" y1="98" x2="150" y2="92" strokeWidth="2.5" />
-              </g>
-            )}
-
-            {accessories.glasses === 'glasses_star' && (
-              <g fill="#fde047" stroke="#ca8a04" strokeWidth="2" opacity="0.95">
-                <polygon points="76,85 81,95 91,95 83,101 86,111 76,105 66,111 69,101 61,95 71,95" />
-                <polygon points="124,85 129,95 139,95 131,101 134,111 124,105 114,111 117,101 109,95 119,95" />
-                <line x1="91" y1="98" x2="109" y2="98" stroke="#ca8a04" strokeWidth="3" />
-              </g>
-            )}
-
-            {/* 13. ACCESSORY HAT LAYER */}
-            {/* LAYER 5: CLASSROOM REWARD — MONSTER CROWN (Positioned Above Head) */}
-            {accessories.hat === 'hat_monster_crown' && (
-              <g>
-                {/* Crown Arch Base / Velvet Rim */}
-                <ellipse cx="100" cy="58" rx="36" ry="8" fill="#e11d48" stroke="#881337" strokeWidth="2" />
-                <ellipse cx="100" cy="56" rx="34" ry="7" fill={`url(#${crownGradId})`} stroke="#b45309" strokeWidth="2.5" />
-                
-                {/* Golden Imperial Spikes */}
-                <polygon
-                  points="66,56 70,22 84,42 100,14 116,42 130,22 134,56"
-                  fill={`url(#${crownGradId})`}
-                  stroke="#b45309"
-                  strokeWidth="2.5"
-                  strokeLinejoin="round"
-                />
-
-                {/* Royal Center Ruby Gem */}
-                <polygon points="100,28 106,37 100,46 94,37" fill="#ef4444" stroke="#991b1b" strokeWidth="1.5" />
-                <polygon points="100,31 103,37 100,43 97,37" fill="#fca5a5" />
-
-                {/* Flanking Sapphire Jewels */}
-                <circle cx="84" cy="42" r="3.5" fill="#3b82f6" stroke="#1d4ed8" strokeWidth="1.5" />
-                <circle cx="83" cy="41" r="1.2" fill="#ffffff" />
-                <circle cx="116" cy="42" r="3.5" fill="#3b82f6" stroke="#1d4ed8" strokeWidth="1.5" />
-                <circle cx="115" cy="41" r="1.2" fill="#ffffff" />
-
-                {/* Golden Pearls on Spike Tips */}
-                <circle cx="70" cy="22" r="4" fill="#fef08a" stroke="#ca8a04" strokeWidth="1.5" />
-                <circle cx="100" cy="14" r="5" fill="#fef08a" stroke="#ca8a04" strokeWidth="1.8" />
-                <circle cx="130" cy="22" r="4" fill="#fef08a" stroke="#ca8a04" strokeWidth="1.5" />
-              </g>
-            )}
-
-            {accessories.hat === 'hat_party' && (
-              <g>
-                <polygon points="82,62 100,16 118,62" fill="#f43f5e" stroke="#9f1239" strokeWidth="2" strokeLinejoin="round" />
-                <path d="M 87 50 Q 100 54 113 50" stroke="#facc15" strokeWidth="3" fill="none" />
-                <path d="M 91 38 Q 100 41 109 38" stroke="#38bdf8" strokeWidth="2.5" fill="none" />
-                <circle cx="100" cy="15" r="5" fill="#facc15" stroke="#ca8a04" strokeWidth="1.5" />
-              </g>
-            )}
-
-            {accessories.hat === 'hat_crown_bronze' && (
-              <g>
-                <polygon points="68,58 78,32 100,48 122,32 132,58" fill="#fde047" stroke="#ca8a04" strokeWidth="2.5" strokeLinejoin="round" />
-                <circle cx="78" cy="32" r="3" fill="#38bdf8" />
-                <circle cx="100" cy="48" r="3.5" fill="#ec4899" />
-                <circle cx="122" cy="32" r="3" fill="#38bdf8" />
-              </g>
-            )}
-
-            {accessories.hat === 'hat_wizard' && (
-              <g>
-                <ellipse cx="100" cy="62" rx="38" ry="10" fill="#4338ca" stroke="#312e81" strokeWidth="2.5" />
-                <path d="M 72 60 Q 95 10 115 12 Q 105 38 128 60 Z" fill="#4f46e5" stroke="#312e81" strokeWidth="2.5" strokeLinejoin="round" />
-                <path d="M 98 42 C 94 38 94 32 98 28 C 96 30 96 36 98 42 Z" fill="#fde047" />
-              </g>
-            )}
-
-            {accessories.hat === 'hat_celestial_crown' && (
-              <g>
-                <ellipse cx="100" cy="38" rx="34" ry="8" stroke="#fde047" strokeWidth="3" fill="none" opacity="0.9" />
-                <polygon points="100,22 105,32 115,34 107,41 110,50 100,44 90,50 93,41 85,34 95,32" fill="#38bdf8" stroke="#0284c7" strokeWidth="1.5" />
-                <circle cx="68" cy="38" r="3" fill="#fde047" />
-                <circle cx="132" cy="38" r="3" fill="#fde047" />
-              </g>
-            )}
-
-            {/* LAYER 6: CLASSROOM REWARD — SILVER STAR FRAME (Surrounding Profile / Avatar) */}
-            {(accessories.frame === 'frame_silver_star' || activeFrame === 'frame_silver_star') && (
+            {/* LAYER 6: CLASSROOM REWARD & EXPANDED FRAMES (Surrounding Profile / Avatar) */}
+            {(accessories.frame || activeFrame) && (
               <g className="silver-star-frame-layer select-none pointer-events-none">
-                {/* Outer Silver Shadow Bezel */}
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="95"
-                  fill="none"
-                  stroke={`url(#${silverFrameMainId})`}
-                  strokeWidth="5"
-                  filter="url(#shadow-blur)"
-                  opacity="0.35"
-                />
-                {/* Main Polished Silver Ring */}
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="95"
-                  fill="none"
-                  stroke={`url(#${silverFrameMainId})`}
-                  strokeWidth="4"
-                />
-                {/* Bright Specular Highlight Rim */}
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="91.5"
-                  fill="none"
-                  stroke="#ffffff"
-                  strokeWidth="1.5"
-                  opacity="0.85"
-                />
-                {/* Decorative Inner Star-Dotted Ring */}
-                <circle
-                  cx="100"
-                  cy="100"
-                  r="88"
-                  fill="none"
-                  stroke={`url(#${silverFrameInnerId})`}
-                  strokeWidth="2"
-                  strokeDasharray="4 6"
-                  opacity="0.75"
-                />
-
-                {/* 4 Cardinal Diamond Star Jewels */}
-                {/* Top Star */}
-                <polygon points="100,0 103,7 110,10 103,13 100,20 97,13 90,10 97,7" fill="#ffffff" stroke="#94a3b8" strokeWidth="1" />
-                <circle cx="100" cy="10" r="2.2" fill="#38bdf8" />
-                {/* Bottom Star */}
-                <polygon points="100,180 103,187 110,190 103,193 100,200 97,193 90,190 97,187" fill="#ffffff" stroke="#94a3b8" strokeWidth="1" />
-                <circle cx="100" cy="190" r="2.2" fill="#38bdf8" />
-                {/* Left Star */}
-                <polygon points="0,100 7,103 10,110 13,103 20,100 13,97 10,90 7,97" fill="#ffffff" stroke="#94a3b8" strokeWidth="1" />
-                <circle cx="10" cy="100" r="2.2" fill="#38bdf8" />
-                {/* Right Star */}
-                <polygon points="180,100 187,103 190,110 193,103 200,100 193,97 190,90 187,97" fill="#ffffff" stroke="#94a3b8" strokeWidth="1" />
-                <circle cx="190" cy="100" r="2.2" fill="#38bdf8" />
+                {(accessories.frame === 'frame_silver_star' || activeFrame === 'frame_silver_star') && (
+                  <SilverStarFrame uniqueId={silverFrameMainId} />
+                )}
+                {(accessories.frame === 'frame_gold_laurel' || activeFrame === 'frame_gold_laurel') && (
+                  <ImperialGoldenLaurelFrame uniqueId={silverFrameMainId} />
+                )}
+                {(accessories.frame === 'frame_woodland_vine' || activeFrame === 'frame_woodland_vine') && (
+                  <EnchantedBrambleVineFrame uniqueId={silverFrameMainId} />
+                )}
+                {(accessories.frame === 'frame_neon_cyber' || activeFrame === 'frame_neon_cyber') && (
+                  <HexagonalCyberpunkNeonBorder uniqueId={silverFrameMainId} />
+                )}
+                {(accessories.frame === 'frame_steampunk_brass' || activeFrame === 'frame_steampunk_brass') && (
+                  <ClockworkGearworkBrassFrame uniqueId={silverFrameMainId} />
+                )}
+                {(accessories.frame === 'frame_glacier_frost' || activeFrame === 'frame_glacier_frost') && (
+                  <GlacialIceCrystalBorder uniqueId={silverFrameMainId} />
+                )}
+                {(accessories.frame === 'frame_arcade_retro' || activeFrame === 'frame_arcade_retro') && (
+                  <SynthwaveRetroSunsetFrame uniqueId={silverFrameMainId} />
+                )}
+                {(accessories.frame === 'frame_galaxy_portal' || activeFrame === 'frame_galaxy_portal') && (
+                  <EventHorizonCosmicPortal uniqueId={silverFrameMainId} />
+                )}
+                {(accessories.frame === 'frame_royal_baroque' || activeFrame === 'frame_royal_baroque') && (
+                  <SovereignGildedBaroqueFrame uniqueId={silverFrameMainId} />
+                )}
               </g>
             )}
           </g>

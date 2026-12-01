@@ -51,8 +51,8 @@ export const ClassroomHeader: React.FC = () => {
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b-2 border-sky-100 px-4 md:px-8 py-2.5 transition-all text-slate-800 shadow-sm">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 w-full bg-white/95 backdrop-blur-md border-b-2 border-sky-100 px-3 sm:px-4 md:px-8 py-2.5 transition-all text-slate-800 shadow-sm max-w-full overflow-x-auto">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 sm:gap-4 min-w-0">
         
         {/* Left: Brand & Smart Breadcrumbs */}
         <div className="flex items-center gap-3">
