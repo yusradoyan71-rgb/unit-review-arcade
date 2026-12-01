@@ -590,6 +590,32 @@ export class ApiService {
   }
 
   /**
+   * Atomically equips/unequips all previewed outfit slots in a single backend request.
+   */
+  public static async equipAccessoryLook(
+    sessionToken: string,
+    slots: Partial<Record<'hat' | 'glasses' | 'clothing' | 'wings' | 'aura' | 'frame', string | null>>
+  ): Promise<MonsterApiResponse> {
+    const apiUrl = this.getApiUrl();
+    if (!apiUrl || !sessionToken) {
+      return { success: false, error: 'Session token or server URL missing.', code: 'UNAUTHORIZED' };
+    }
+
+    try {
+      return await this.postRequest<MonsterApiResponse>(apiUrl, {
+        action: 'student_equip_accessory',
+        sessionToken,
+        slots,
+      });
+    } catch (err) {
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : 'Failed to apply previewed outfit.',
+      };
+    }
+  }
+
+  /**
    * Records Games Zone coins earned directly with the backend.
    */
   public static async recordGamesZoneCoins(params: {

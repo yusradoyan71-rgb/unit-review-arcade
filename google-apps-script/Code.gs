@@ -9277,34 +9277,51 @@ function handleStudentRecordMistakeRetry(ss, payload) {
  * the historical xp <= 0 fallback bug so zero students lose Lifetime XP or Monster unlocks.
  */
 function dryRunFairXpReconciliation(optSs) {
+  function logDryRunResult(resObj) {
+    try {
+      if (typeof Logger !== "undefined" && Logger && typeof Logger.log === "function") {
+        Logger.log(JSON.stringify(resObj, null, 2));
+      }
+    } catch (logErr) {}
+    return resObj;
+  }
+
   var ss = optSs || null;
   if (!ss) {
     try {
       ss = getArcadeSpreadsheet();
     } catch (err) {
-      return {
+      return logDryRunResult({
         success: false,
         dryRun: true,
+        auditedAt: new Date().toISOString(),
         error: "SPREADSHEET_NOT_CONNECTED",
         message: err.message,
+        studentCount: 0,
         totalStudentsAudited: 0,
         totalAttemptsAudited: 0,
         totalAnswersAudited: 0,
+        discrepancyCount: 0,
+        discrepancies: [],
         students: []
-      };
+      });
     }
   }
   if (!ss) {
-    return {
+    return logDryRunResult({
       success: false,
       dryRun: true,
+      auditedAt: new Date().toISOString(),
       error: "SPREADSHEET_NOT_FOUND",
       message: "Spreadsheet instance could not be resolved.",
+      studentCount: 0,
       totalStudentsAudited: 0,
       totalAttemptsAudited: 0,
       totalAnswersAudited: 0,
+      discrepancyCount: 0,
+      discrepancies: [],
       students: []
-    };
+    });
   }
 
   var studentsSheet = getSheetRobust(ss, CONFIG.SHEET_NAMES.STUDENTS);
@@ -9312,16 +9329,20 @@ function dryRunFairXpReconciliation(optSs) {
   var answersSheet = getSheetRobust(ss, CONFIG.SHEET_NAMES.ANSWERS);
 
   if (!studentsSheet || !attemptsSheet) {
-    return {
+    return logDryRunResult({
       success: false,
       dryRun: true,
+      auditedAt: new Date().toISOString(),
       error: "REQUIRED_SHEETS_MISSING",
       message: "Students or Attempts sheet not found.",
+      studentCount: 0,
       totalStudentsAudited: 0,
       totalAttemptsAudited: 0,
       totalAnswersAudited: 0,
+      discrepancyCount: 0,
+      discrepancies: [],
       students: []
-    };
+    });
   }
 
   var sData = studentsSheet.getDataRange().getValues();
@@ -9334,11 +9355,12 @@ function dryRunFairXpReconciliation(optSs) {
   for (var i = 1; i < sData.length; i++) {
     var sNum = String(sData[i][sColMap["student_number"] - 1] || "").trim();
     if (!sNum) continue;
+    var storedXpRaw = sColMap["total_xp"] ? Number(sData[i][sColMap["total_xp"] - 1] || 0) : 0;
     studentMap[sNum] = {
       studentNumber: sNum,
       fullName: String(sData[i][sColMap["full_name"] - 1] || ""),
       className: String(sData[i][sColMap["class"] - 1] || "").trim().toUpperCase(),
-      storedSheetTotalXp: sColMap["total_xp"] ? Number(sData[i][sColMap["total_xp"] - 1] || 0) : 0,
+      storedSheetTotalXp: (!isNaN(storedXpRaw) && isFinite(storedXpRaw)) ? storedXpRaw : 0,
       completedAttemptsCount: 0,
       rawAttemptXpSum: 0,
       legacyDisplayedXp: 0,
@@ -9353,26 +9375,69 @@ function dryRunFairXpReconciliation(optSs) {
   var seasonCfgRecon = getFairXpSeasonConfig(ss);
   var reconSeasonStartMs = seasonCfgRecon.seasonStartAt ? new Date(seasonCfgRecon.seasonStartAt).getTime() : 0;
   var totalCompletedAudited = 0;
+  var seenCompletedAttemptIds = {};
+  var discrepancies = [];
+  var orphanedAttemptCount = 0;
+  var duplicateAttemptIdCount = 0;
+  var negativeXpAttemptCount = 0;
+
   for (var a = 1; a < aData.length; a++) {
     var status = String(aData[a][aColMap["status"] - 1] || "").trim();
     if (status !== "completed") continue;
     totalCompletedAudited++;
 
+    var attId = aColMap["attempt_id"] ? String(aData[a][aColMap["attempt_id"] - 1] || "").trim() : "";
     var aNum = String(aData[a][aColMap["student_number"] - 1] || "").trim();
-    var rec = studentMap[aNum];
-    if (!rec) continue;
-
     var uId = aColMap["unit_id"] ? String(aData[a][aColMap["unit_id"] - 1] || "").trim() : "";
     var actId = aColMap["activity_id"] ? String(aData[a][aColMap["activity_id"] - 1] || "").trim() : "";
+
+    if (attId) {
+      if (seenCompletedAttemptIds[attId]) {
+        duplicateAttemptIdCount++;
+        discrepancies.push({
+          type: "duplicate_completed_attempt_id",
+          attemptId: attId,
+          studentNumber: aNum,
+          unitId: uId,
+          activityId: actId
+        });
+      }
+      seenCompletedAttemptIds[attId] = true;
+    }
+
+    var rec = studentMap[aNum];
+    if (!rec) {
+      orphanedAttemptCount++;
+      discrepancies.push({
+        type: "orphaned_attempt_missing_student",
+        attemptId: attId,
+        studentNumber: aNum,
+        unitId: uId,
+        activityId: actId
+      });
+      continue;
+    }
+
     var isGamesZone = (uId === "games_zone" || actId.indexOf("gz_") === 0);
     var compAtStr = aColMap["completed_at"] ? String(aData[a][aColMap["completed_at"] - 1] || "") : "";
     var compMs = compAtStr ? new Date(compAtStr).getTime() : 0;
     var isPostSeason = Boolean(reconSeasonStartMs > 0 && !isNaN(reconSeasonStartMs) && compMs > 0 && compMs >= reconSeasonStartMs);
     if (isGamesZone || isPostSeason) continue;
 
-    var rawXp = aColMap["xp_earned"] ? Number(aData[a][aColMap["xp_earned"] - 1] || 0) : 0;
-    var pct = Number(aData[a][aColMap["percentage"] - 1] || 0);
+    var rawXpVal = aColMap["xp_earned"] ? Number(aData[a][aColMap["xp_earned"] - 1] || 0) : 0;
+    var rawXp = (!isNaN(rawXpVal) && isFinite(rawXpVal)) ? rawXpVal : 0;
+    var pctVal = Number(aData[a][aColMap["percentage"] - 1] || 0);
+    var pct = (!isNaN(pctVal) && isFinite(pctVal)) ? pctVal : 0;
     rec.completedAttemptsCount++;
+    if (rawXp < 0) {
+      negativeXpAttemptCount++;
+      discrepancies.push({
+        type: "negative_attempt_xp",
+        attemptId: attId,
+        studentNumber: aNum,
+        xpEarned: rawXp
+      });
+    }
     if (rawXp > 0) {
       rec.rawAttemptXpSum += rawXp;
       rec.legacyDisplayedXp += rawXp;
@@ -9388,6 +9453,8 @@ function dryRunFairXpReconciliation(optSs) {
   var aggregateRaw = 0;
   var aggregateDisplayed = 0;
   var aggregateZeroRows = 0;
+  var studentsWithZeroXpFallbackCount = 0;
+  var studentsWithStoredXpMismatchCount = 0;
   var unlockedMonstersCount = 0;
 
   for (var key in studentMap) {
@@ -9395,6 +9462,29 @@ function dryRunFairXpReconciliation(optSs) {
     st.monsterUnlocked = st.legacyDisplayedXp >= 500;
     st.wardrobeUnlocked = st.legacyDisplayedXp >= 750;
     if (st.monsterUnlocked) unlockedMonstersCount++;
+    if (st.legacyZeroXpRowCount > 0) {
+      studentsWithZeroXpFallbackCount++;
+      discrepancies.push({
+        type: "zero_xp_fallback_rows",
+        studentNumber: st.studentNumber,
+        className: st.className,
+        zeroXpRowCount: st.legacyZeroXpRowCount,
+        rawAttemptXpSum: st.rawAttemptXpSum,
+        legacyDisplayedXp: st.legacyDisplayedXp,
+        fallbackDeltaXp: st.legacyInflationDelta
+      });
+    }
+    if (sColMap["total_xp"] && st.storedSheetTotalXp > 0 && st.storedSheetTotalXp !== st.legacyDisplayedXp) {
+      studentsWithStoredXpMismatchCount++;
+      discrepancies.push({
+        type: "stored_sheet_total_xp_mismatch",
+        studentNumber: st.studentNumber,
+        className: st.className,
+        storedSheetTotalXp: st.storedSheetTotalXp,
+        legacyDisplayedXp: st.legacyDisplayedXp,
+        difference: st.legacyDisplayedXp - st.storedSheetTotalXp
+      });
+    }
     aggregateRaw += st.rawAttemptXpSum;
     aggregateDisplayed += st.legacyDisplayedXp;
     aggregateZeroRows += st.legacyZeroXpRowCount;
@@ -9405,22 +9495,407 @@ function dryRunFairXpReconciliation(optSs) {
     return y.legacyDisplayedXp - x.legacyDisplayedXp;
   });
 
-  return {
+  var result = {
     success: true,
     dryRun: true,
+    auditedAt: new Date().toISOString(),
     fairXpCurrentlyActive: isFairXpSeasonActive(ss),
+    studentCount: studentsReport.length,
     totalStudentsAudited: studentsReport.length,
     totalAttemptsAudited: totalCompletedAudited,
     totalAnswersAudited: Math.max(0, ansData.length - 1),
+    discrepancyCount: discrepancies.length,
     summary: {
+      studentCount: studentsReport.length,
       aggregateRawAttemptXp: aggregateRaw,
       aggregatePreservedLifetimeXp: aggregateDisplayed,
+      preservedLifetimeXpTotal: aggregateDisplayed,
       totalZeroXpFallbackRowsDetected: aggregateZeroRows,
       totalLegacyFallbackDelta: aggregateDisplayed - aggregateRaw,
+      studentsWithZeroXpFallbackCount: studentsWithZeroXpFallbackCount,
+      studentsWithStoredXpMismatchCount: studentsWithStoredXpMismatchCount,
+      orphanedAttemptCount: orphanedAttemptCount,
+      duplicateAttemptIdCount: duplicateAttemptIdCount,
+      negativeXpAttemptCount: negativeXpAttemptCount,
+      discrepancyCount: discrepancies.length,
       studentsWithMonsterUnlocked: unlockedMonstersCount,
       projectedNewSeasonXpPerStudent: 0
     },
+    discrepancies: discrepancies,
     students: studentsReport
+  };
+
+  return logDryRunResult(result);
+}
+
+/**
+ * Generates or refreshes the read-only "Fair_XP_Audit_Report" sheet tab
+ * by calling dryRunFairXpReconciliation(). Never modifies student records,
+ * XP balances, Attempts, or Season_Config, and never activates Fair XP.
+ */
+function showFairXpAuditReport(optSs, optPrecomputedRecon) {
+  var ss = optSs || null;
+  if (!ss) {
+    try {
+      ss = getArcadeSpreadsheet();
+    } catch (err) {
+      return { success: false, error: "SPREADSHEET_NOT_CONNECTED", message: err.message };
+    }
+  }
+  if (!ss) {
+    return { success: false, error: "SPREADSHEET_NOT_FOUND", message: "Spreadsheet instance could not be resolved." };
+  }
+
+  var recon = optPrecomputedRecon || dryRunFairXpReconciliation(ss);
+  var reportTabName = "Fair_XP_Audit_Report";
+  var reportSheet = ss.getSheetByName(reportTabName) || ss.insertSheet(reportTabName);
+  reportSheet.clear();
+  try {
+    if (typeof reportSheet.setTabColor === "function") {
+      reportSheet.setTabColor("#0ea5e9");
+    }
+  } catch (e) {}
+
+  var COLS = 12;
+  function padRow(cells) {
+    var row = [];
+    for (var i = 0; i < COLS; i++) {
+      row.push(i < cells.length && cells[i] !== undefined ? cells[i] : "");
+    }
+    return row;
+  }
+
+  var allRows = [];
+  allRows.push(padRow([
+    "FAIR XP PRE-MIGRATION READ-ONLY AUDIT REPORT",
+    "Audited At (UTC):",
+    recon.auditedAt || new Date().toISOString(),
+    "Policy Status:",
+    recon.fairXpCurrentlyActive ? "ACTIVE (fair_xp_v2)" : "DORMANT (Migration NOT Activated)",
+    "Safety:",
+    "Read-only audit — Students / Attempts / Season_Config untouched"
+  ]));
+  allRows.push(padRow([]));
+
+  if (!recon.success) {
+    allRows.push(padRow(["AUDIT ERROR", recon.error || "UNKNOWN_ERROR", recon.message || ""]));
+    reportSheet.getRange(1, 1, allRows.length, COLS).setValues(allRows);
+    return recon;
+  }
+
+  var sum = recon.summary || {};
+  var stList = Array.isArray(recon.students) ? recon.students : [];
+  var effectiveDiscrepancies = Array.isArray(recon.discrepancies) ? recon.discrepancies.slice() : [];
+  var hasReconDiscrepanciesArray = Array.isArray(recon.discrepancies);
+
+  // Independently compute authoritative totals from per-student rows and cross-check summary invariants
+  var calcStudentCount = stList.length;
+  var calcCompletedAttempts = 0;
+  var calcRawAttemptXp = 0;
+  var calcPreservedLifetimeXp = 0;
+  var calcZeroFallbackRows = 0;
+  var calcZeroFallbackDelta = 0;
+  var calcStudentsWithZeroFallback = 0;
+  var calcMonstersUnlocked = 0;
+
+  for (var si = 0; si < stList.length; si++) {
+    var rowSt = stList[si] || {};
+    var rowAttempts = Number(rowSt.completedAttemptsCount || 0) || 0;
+    var rowRaw = Number(rowSt.rawAttemptXpSum || 0) || 0;
+    var rowDisplayed = Number(rowSt.legacyDisplayedXp || 0) || 0;
+    var rowZeroCount = Number(rowSt.legacyZeroXpRowCount || 0) || 0;
+    var rowFallbackDelta = Number(rowSt.legacyInflationDelta || 0) || 0;
+    var rowStoredXp = Number(rowSt.storedSheetTotalXp || 0) || 0;
+
+    calcCompletedAttempts += rowAttempts;
+    calcRawAttemptXp += rowRaw;
+    calcPreservedLifetimeXp += rowDisplayed;
+    calcZeroFallbackRows += rowZeroCount;
+    calcZeroFallbackDelta += rowFallbackDelta;
+    if (rowZeroCount > 0) {
+      calcStudentsWithZeroFallback++;
+      if (!hasReconDiscrepanciesArray) {
+        effectiveDiscrepancies.push({
+          type: "zero_xp_fallback_rows",
+          studentNumber: rowSt.studentNumber || "",
+          className: rowSt.className || "",
+          zeroXpRowCount: rowZeroCount,
+          rawAttemptXpSum: rowRaw,
+          legacyDisplayedXp: rowDisplayed,
+          fallbackDeltaXp: rowFallbackDelta
+        });
+      }
+    }
+    if (!hasReconDiscrepanciesArray && rowStoredXp > 0 && rowStoredXp !== rowDisplayed) {
+      effectiveDiscrepancies.push({
+        type: "stored_sheet_total_xp_mismatch",
+        studentNumber: rowSt.studentNumber || "",
+        className: rowSt.className || "",
+        storedSheetTotalXp: rowStoredXp,
+        legacyDisplayedXp: rowDisplayed,
+        difference: rowDisplayed - rowStoredXp
+      });
+    }
+    if (Math.abs(rowDisplayed - (rowRaw + rowFallbackDelta)) > 0.01) {
+      effectiveDiscrepancies.push({
+        type: "student_row_math_inconsistency",
+        studentNumber: rowSt.studentNumber || "",
+        className: rowSt.className || "",
+        rawAttemptXpSum: rowRaw + rowFallbackDelta,
+        legacyDisplayedXp: rowDisplayed,
+        fallbackDeltaXp: rowDisplayed - (rowRaw + rowFallbackDelta),
+        details: "Student legacyDisplayedXp does not equal rawAttemptXpSum + legacyInflationDelta."
+      });
+    }
+    if (Boolean(rowSt.monsterUnlocked) || rowDisplayed >= 500) {
+      calcMonstersUnlocked++;
+    }
+  }
+
+  var reportedStudentCount = recon.studentCount !== undefined
+    ? Number(recon.studentCount)
+    : (sum.studentCount !== undefined ? Number(sum.studentCount) : (recon.totalStudentsAudited !== undefined ? Number(recon.totalStudentsAudited) : calcStudentCount));
+  var reportedRawXp = sum.aggregateRawAttemptXp !== undefined ? Number(sum.aggregateRawAttemptXp) : calcRawAttemptXp;
+  var reportedPreservedXp = sum.preservedLifetimeXpTotal !== undefined
+    ? Number(sum.preservedLifetimeXpTotal)
+    : (sum.aggregatePreservedLifetimeXp !== undefined ? Number(sum.aggregatePreservedLifetimeXp) : calcPreservedLifetimeXp);
+  var reportedFallbackDelta = sum.totalLegacyFallbackDelta !== undefined ? Number(sum.totalLegacyFallbackDelta) : calcZeroFallbackDelta;
+  var reportedFallbackRows = sum.totalZeroXpFallbackRowsDetected !== undefined ? Number(sum.totalZeroXpFallbackRowsDetected) : calcZeroFallbackRows;
+  var reportedStudentsWithZeroFallback = sum.studentsWithZeroXpFallbackCount !== undefined
+    ? Number(sum.studentsWithZeroXpFallbackCount)
+    : calcStudentsWithZeroFallback;
+
+  if (sum.preservedLifetimeXpTotal === undefined && sum.aggregatePreservedLifetimeXp !== undefined) {
+    effectiveDiscrepancies.push({
+      type: "summary_inconsistency_detected",
+      studentNumber: "ALL",
+      className: "SYSTEM",
+      legacyDisplayedXp: calcPreservedLifetimeXp,
+      rawAttemptXpSum: 0,
+      fallbackDeltaXp: calcPreservedLifetimeXp,
+      details: "Reconciliation object omitted preservedLifetimeXpTotal; recovered from aggregatePreservedLifetimeXp / per-student rows. Replace full Code.gs in Apps Script."
+    });
+  }
+  if (reportedPreservedXp !== calcPreservedLifetimeXp || (calcPreservedLifetimeXp > 0 && reportedPreservedXp === 0)) {
+    effectiveDiscrepancies.push({
+      type: "summary_inconsistency_detected",
+      studentNumber: "ALL",
+      className: "SYSTEM",
+      legacyDisplayedXp: calcPreservedLifetimeXp,
+      rawAttemptXpSum: reportedPreservedXp,
+      fallbackDeltaXp: calcPreservedLifetimeXp - reportedPreservedXp,
+      details: "Reported Total Preserved Lifetime XP (" + reportedPreservedXp + ") disagreed with sum of per-student XP (" + calcPreservedLifetimeXp + ")."
+    });
+  }
+  if (reportedRawXp !== calcRawAttemptXp) {
+    effectiveDiscrepancies.push({
+      type: "summary_inconsistency_detected",
+      studentNumber: "ALL",
+      className: "SYSTEM",
+      legacyDisplayedXp: calcRawAttemptXp,
+      rawAttemptXpSum: reportedRawXp,
+      fallbackDeltaXp: calcRawAttemptXp - reportedRawXp,
+      details: "Reported Raw Attempts XP (" + reportedRawXp + ") disagreed with per-student sum (" + calcRawAttemptXp + ")."
+    });
+  }
+  if (reportedFallbackDelta !== calcZeroFallbackDelta) {
+    effectiveDiscrepancies.push({
+      type: "summary_inconsistency_detected",
+      studentNumber: "ALL",
+      className: "SYSTEM",
+      legacyDisplayedXp: calcZeroFallbackDelta,
+      rawAttemptXpSum: reportedFallbackDelta,
+      fallbackDeltaXp: calcZeroFallbackDelta - reportedFallbackDelta,
+      details: "Reported Zero-XP Fallback Delta (" + reportedFallbackDelta + ") disagreed with per-student sum (" + calcZeroFallbackDelta + ")."
+    });
+  }
+  if (reportedFallbackRows !== calcZeroFallbackRows) {
+    effectiveDiscrepancies.push({
+      type: "summary_inconsistency_detected",
+      studentNumber: "ALL",
+      className: "SYSTEM",
+      legacyDisplayedXp: calcZeroFallbackRows,
+      rawAttemptXpSum: reportedFallbackRows,
+      fallbackDeltaXp: calcZeroFallbackRows - reportedFallbackRows,
+      details: "Reported Zero-XP Fallback Rows (" + reportedFallbackRows + ") disagreed with per-student sum (" + calcZeroFallbackRows + ")."
+    });
+  }
+  if (reportedStudentsWithZeroFallback !== calcStudentsWithZeroFallback) {
+    effectiveDiscrepancies.push({
+      type: "summary_inconsistency_detected",
+      studentNumber: "ALL",
+      className: "SYSTEM",
+      legacyDisplayedXp: calcStudentsWithZeroFallback,
+      rawAttemptXpSum: reportedStudentsWithZeroFallback,
+      fallbackDeltaXp: calcStudentsWithZeroFallback - reportedStudentsWithZeroFallback,
+      details: "Reported Students With Zero-XP Fallback (" + reportedStudentsWithZeroFallback + ") disagreed with per-student count (" + calcStudentsWithZeroFallback + ")."
+    });
+  }
+  if (reportedStudentCount !== calcStudentCount) {
+    effectiveDiscrepancies.push({
+      type: "summary_inconsistency_detected",
+      studentNumber: "ALL",
+      className: "SYSTEM",
+      legacyDisplayedXp: calcStudentCount,
+      rawAttemptXpSum: reportedStudentCount,
+      fallbackDeltaXp: calcStudentCount - reportedStudentCount,
+      details: "Reported Student Count (" + reportedStudentCount + ") disagreed with per-student rows (" + calcStudentCount + ")."
+    });
+  }
+  if (Math.abs(calcPreservedLifetimeXp - (calcRawAttemptXp + calcZeroFallbackDelta)) > 0.01) {
+    effectiveDiscrepancies.push({
+      type: "summary_inconsistency_detected",
+      studentNumber: "ALL",
+      className: "SYSTEM",
+      legacyDisplayedXp: calcRawAttemptXp + calcZeroFallbackDelta,
+      rawAttemptXpSum: calcPreservedLifetimeXp,
+      fallbackDeltaXp: calcPreservedLifetimeXp - (calcRawAttemptXp + calcZeroFallbackDelta),
+      details: "Per-student Preserved Lifetime XP total (" + calcPreservedLifetimeXp + ") does not equal Raw Attempts XP + Fallback Adjustment (" + (calcRawAttemptXp + calcZeroFallbackDelta) + ")."
+    });
+  }
+
+  var verifiedDiscrepancyCount = effectiveDiscrepancies.length;
+  var verifiedAttemptsAudited = recon.totalAttemptsAudited !== undefined ? Number(recon.totalAttemptsAudited) : calcCompletedAttempts;
+
+  var summaryHeaderRowIdx = allRows.length + 1;
+  allRows.push(padRow(["AUDIT SUMMARY METRIC", "VALUE", "NOTES"]));
+  allRows.push(padRow(["Student Count", calcStudentCount, "Total rows audited from Students tab"]));
+  allRows.push(padRow(["Completed Attempts Audited", verifiedAttemptsAudited, "Completed rows inspected in Attempts tab (pre-season student attempts: " + calcCompletedAttempts + ")"]));
+  allRows.push(padRow(["Answers Audited", recon.totalAnswersAudited || 0, "Answer rows present in Answers tab"]));
+  allRows.push(padRow(["Fair XP Currently Active", recon.fairXpCurrentlyActive ? "TRUE" : "FALSE", "Must stay FALSE until you run executeFairXpMigration()"]));
+  allRows.push(padRow(["Total Raw Attempts.xp_earned", calcRawAttemptXp, "Verified sum across per-student rawAttemptXpSum"]));
+  allRows.push(padRow(["Total Preserved Lifetime XP", calcPreservedLifetimeXp, "Exact XP preserved in XP_Season_Baselines at migration (Raw + Fallback Delta)"]));
+  allRows.push(padRow(["Zero-XP Fallback Adjustment (+XP)", calcZeroFallbackDelta, "Historical xp <= 0 rows reconstructed by legacy formula"]));
+  allRows.push(padRow(["Zero-XP Fallback Rows Count", calcZeroFallbackRows, "Count of historical non-GZ attempts with xp_earned <= 0"]));
+  allRows.push(padRow(["Students With Zero-XP Fallback", calcStudentsWithZeroFallback, "Students whose baseline includes fallback recovery XP"]));
+  allRows.push(padRow(["Students With Monster Unlocked (>=500 XP)", calcMonstersUnlocked, "Retained automatically post-migration"]));
+  allRows.push(padRow(["Projected New Season XP Per Student", sum.projectedNewSeasonXpPerStudent || 0, "Clean season start value for every student"]));
+  allRows.push(padRow(["Total Discrepancies Detected", verifiedDiscrepancyCount, "Includes fallback recoveries, stored mismatches, orphans, and summary consistency checks"]));
+  allRows.push(padRow([]));
+
+  var discHeaderRowIdx = allRows.length + 1;
+  allRows.push(padRow([
+    "DISCREPANCY TYPE",
+    "STUDENT NUMBER",
+    "CLASS",
+    "ATTEMPT ID",
+    "EXPECTED / DISPLAYED XP",
+    "RAW / RECORDED XP",
+    "DELTA XP",
+    "COUNT / CONTEXT",
+    "DETAILS"
+  ]));
+  if (effectiveDiscrepancies.length === 0) {
+    allRows.push(padRow(["NONE", "-", "-", "-", 0, 0, 0, 0, "No discrepancies detected."]));
+  } else {
+    for (var d = 0; d < effectiveDiscrepancies.length; d++) {
+      var item = effectiveDiscrepancies[d];
+      var expectedVal = item.legacyDisplayedXp !== undefined ? item.legacyDisplayedXp : "";
+      var recordedVal = item.rawAttemptXpSum !== undefined
+        ? item.rawAttemptXpSum
+        : (item.storedSheetTotalXp !== undefined ? item.storedSheetTotalXp : (item.xpEarned !== undefined ? item.xpEarned : ""));
+      var deltaVal = item.fallbackDeltaXp !== undefined
+        ? item.fallbackDeltaXp
+        : (item.difference !== undefined ? item.difference : "");
+      var countCtx = item.zeroXpRowCount !== undefined
+        ? item.zeroXpRowCount + " zero-XP row(s)"
+        : ((item.unitId || "") + (item.activityId ? " / " + item.activityId : ""));
+      var detailText = item.details || (item.type === "zero_xp_fallback_rows"
+        ? "Historical xp <= 0 rows reconstructed into Preserved Lifetime XP"
+        : (item.type === "stored_sheet_total_xp_mismatch"
+          ? "Students.total_xp differs from reconstructed legacyDisplayedXp"
+          : (item.type === "orphaned_attempt_missing_student"
+            ? "Completed attempt has no matching student in Students sheet"
+            : (item.type === "duplicate_completed_attempt_id"
+              ? "Duplicate completed attempt_id found in Attempts sheet"
+              : "Negative xp_earned row detected"))));
+      allRows.push(padRow([
+        item.type || "",
+        item.studentNumber || "",
+        item.className || "",
+        item.attemptId || "",
+        expectedVal,
+        recordedVal,
+        deltaVal,
+        countCtx,
+        detailText
+      ]));
+    }
+  }
+  allRows.push(padRow([]));
+
+  var studentsHeaderRowIdx = allRows.length + 1;
+  allRows.push(padRow([
+    "Student Number",
+    "Full Name",
+    "Class",
+    "Completed Attempts",
+    "Raw Attempts XP",
+    "Zero-XP Fallback Rows",
+    "Zero-XP Fallback Delta (+XP)",
+    "Preserved Lifetime XP",
+    "Students Sheet total_xp",
+    "Projected New Season XP",
+    "Monster Unlocked (>=500)",
+    "Wardrobe Unlocked (>=750)"
+  ]));
+
+  for (var s = 0; s < stList.length; s++) {
+    var st = stList[s];
+    allRows.push(padRow([
+      st.studentNumber,
+      st.fullName,
+      st.className,
+      st.completedAttemptsCount,
+      st.rawAttemptXpSum,
+      st.legacyZeroXpRowCount,
+      st.legacyInflationDelta,
+      st.legacyDisplayedXp,
+      st.storedSheetTotalXp,
+      st.projectedNewSeasonXp,
+      st.monsterUnlocked ? "YES" : "NO",
+      st.wardrobeUnlocked ? "YES" : "NO"
+    ]));
+  }
+
+  reportSheet.getRange(1, 1, allRows.length, COLS).setValues(allRows);
+
+  try {
+    var bannerRange = reportSheet.getRange(1, 1, 1, COLS);
+    if (typeof bannerRange.setFontWeight === "function") bannerRange.setFontWeight("bold");
+    if (typeof bannerRange.setBackground === "function") bannerRange.setBackground("#0f172a");
+    if (typeof bannerRange.setFontColor === "function") bannerRange.setFontColor("#ffffff");
+
+    var headerRows = [summaryHeaderRowIdx, discHeaderRowIdx, studentsHeaderRowIdx];
+    for (var hr = 0; hr < headerRows.length; hr++) {
+      var hRange = reportSheet.getRange(headerRows[hr], 1, 1, COLS);
+      if (typeof hRange.setFontWeight === "function") hRange.setFontWeight("bold");
+      if (typeof hRange.setBackground === "function") hRange.setBackground("#e2e8f0");
+      if (typeof hRange.setFontColor === "function") hRange.setFontColor("#0f172a");
+    }
+
+    if (typeof reportSheet.autoResizeColumns === "function") {
+      reportSheet.autoResizeColumns(1, COLS);
+    }
+    if (typeof SpreadsheetApp !== "undefined" && SpreadsheetApp && typeof SpreadsheetApp.flush === "function") {
+      SpreadsheetApp.flush();
+    }
+  } catch (styleErr) {}
+
+  return {
+    success: true,
+    dryRun: true,
+    reportSheetName: reportTabName,
+    rowsWritten: allRows.length,
+    fairXpCurrentlyActive: recon.fairXpCurrentlyActive,
+    studentCount: calcStudentCount,
+    aggregateRawAttemptXp: calcRawAttemptXp,
+    preservedLifetimeXpTotal: calcPreservedLifetimeXp,
+    totalLegacyFallbackDelta: calcZeroFallbackDelta,
+    totalZeroXpFallbackRowsDetected: calcZeroFallbackRows,
+    studentsWithZeroXpFallbackCount: calcStudentsWithZeroFallback,
+    discrepancyCount: verifiedDiscrepancyCount,
+    discrepancies: effectiveDiscrepancies
   };
 }
 
@@ -11067,27 +11542,77 @@ function getStudentTotalXp(ss, studentNumber) {
 }
 
 /**
- * Server-authoritative Monster Shop Catalog (Phase 8B).
+ * Server-authoritative Monster Shop Catalog (Phase 8B + 59-Item Wardrobe Expansion).
+ * Classroom reward items (frame_silver_star, hat_monster_crown, wings_magic, aura_legendary)
+ * are intentionally excluded so they can only be earned via Class_RewardGrants.
  */
 var MONSTER_SHOP_CATALOG = {
-  // Common (50 - 75 Coins)
-  "hat_party": { price: 60, category: "hat" },
-  "glasses_round": { price: 50, category: "glasses" },
-  "cloth_bowtie": { price: 60, category: "clothing" },
-  "cloth_scarf": { price: 75, category: "clothing" },
+  // Common (50 - 95 Coins)
+  "hat_party": { price: 60, category: "hat", rarity: "common" },
+  "glasses_round": { price: 50, category: "glasses", rarity: "common" },
+  "cloth_bowtie": { price: 65, category: "clothing", rarity: "common" },
+  "cloth_scarf": { price: 75, category: "clothing", rarity: "common" },
+  "hat_beanie_cozy": { price: 70, category: "hat", rarity: "common" },
+  "hat_baseball_cap": { price: 80, category: "hat", rarity: "common" },
+  "hat_chef_toque": { price: 90, category: "hat", rarity: "common" },
+  "glasses_heart": { price: 85, category: "glasses", rarity: "common" },
+  "glasses_nerd_tape": { price: 60, category: "glasses", rarity: "common" },
+  "glasses_snorkel_mask": { price: 95, category: "glasses", rarity: "common" },
+  "cloth_hoodie_urban": { price: 95, category: "clothing", rarity: "common" },
+  "cloth_hawaiian_shirt": { price: 85, category: "clothing", rarity: "common" },
+  "cloth_winter_sweater": { price: 90, category: "clothing", rarity: "common" },
 
-  // Rare (150 - 220 Coins)
-  "hat_crown_bronze": { price: 150, category: "hat" },
-  "glasses_star": { price: 180, category: "glasses" },
-  "cloth_hero_cape": { price: 220, category: "clothing" },
+  // Rare (120 - 250 Coins)
+  "hat_crown_bronze": { price: 150, category: "hat", rarity: "rare" },
+  "glasses_star": { price: 180, category: "glasses", rarity: "rare" },
+  "cloth_hero_cape": { price: 220, category: "clothing", rarity: "rare" },
+  "hat_gamer_headset": { price: 180, category: "hat", rarity: "rare" },
+  "hat_flower_crown": { price: 200, category: "hat", rarity: "rare" },
+  "hat_detective_fedora": { price: 220, category: "hat", rarity: "rare" },
+  "glasses_pixel_deal_with_it": { price: 120, category: "glasses", rarity: "rare" },
+  "glasses_aviator": { price: 160, category: "glasses", rarity: "rare" },
+  "glasses_monocle_fancy": { price: 210, category: "glasses", rarity: "rare" },
+  "cloth_varsity_jacket": { price: 190, category: "clothing", rarity: "rare" },
+  "cloth_tactical_vest": { price: 210, category: "clothing", rarity: "rare" },
+  "wings_monarch_butterfly": { price: 180, category: "wings", rarity: "rare" },
+  "wings_bat_vampire": { price: 220, category: "wings", rarity: "rare" },
+  "wings_leaf_nature": { price: 160, category: "wings", rarity: "rare" },
+  "aura_lightning_storm": { price: 250, category: "aura", rarity: "rare" },
+  "aura_cherry_blossom": { price: 220, category: "aura", rarity: "rare" },
+  "aura_heart_love": { price: 180, category: "aura", rarity: "rare" },
+  "aura_bubble_splash": { price: 170, category: "aura", rarity: "rare" },
+  "frame_gold_laurel": { price: 190, category: "frame", rarity: "rare" },
+  "frame_woodland_vine": { price: 180, category: "frame", rarity: "rare" },
 
-  // Epic (350 - 450 Coins)
-  "hat_wizard": { price: 350, category: "hat" },
-  "wings_fairy": { price: 450, category: "wings" },
+  // Epic (320 - 580 Coins)
+  "hat_wizard": { price: 350, category: "hat", rarity: "epic" },
+  "hat_viking_helm": { price: 380, category: "hat", rarity: "epic" },
+  "hat_pirate_tricorne": { price: 420, category: "hat", rarity: "epic" },
+  "glasses_steampunk_goggles": { price: 340, category: "glasses", rarity: "epic" },
+  "glasses_vr_visor": { price: 420, category: "glasses", rarity: "epic" },
+  "cloth_ninja_gi": { price: 360, category: "clothing", rarity: "epic" },
+  "cloth_royal_mantle": { price: 480, category: "clothing", rarity: "epic" },
+  "wings_fairy": { price: 450, category: "wings", rarity: "epic" },
+  "wings_steampunk_glider": { price: 380, category: "wings", rarity: "epic" },
+  "wings_dragon_infernal": { price: 520, category: "wings", rarity: "epic" },
+  "wings_angel_holy": { price: 580, category: "wings", rarity: "epic" },
+  "aura_fire_inferno": { price: 390, category: "aura", rarity: "epic" },
+  "aura_cosmic_nebula": { price: 550, category: "aura", rarity: "epic" },
+  "frame_neon_cyber": { price: 320, category: "frame", rarity: "epic" },
+  "frame_steampunk_brass": { price: 350, category: "frame", rarity: "epic" },
+  "frame_glacier_frost": { price: 410, category: "frame", rarity: "epic" },
+  "frame_arcade_retro": { price: 480, category: "frame", rarity: "epic" },
 
-  // Legendary (750 - 900 Coins)
-  "hat_celestial_crown": { price: 750, category: "hat" },
-  "wings_cosmic_phoenix": { price: 900, category: "wings" }
+  // Legendary (620 - 900 Coins)
+  "hat_celestial_crown": { price: 750, category: "hat", rarity: "legendary" },
+  "cloth_astronaut_suit": { price: 680, category: "clothing", rarity: "legendary" },
+  "wings_cosmic_phoenix": { price: 900, category: "wings", rarity: "legendary" },
+  "wings_cyber_mecha": { price: 640, category: "wings", rarity: "legendary" },
+  "wings_crystal_prism": { price: 720, category: "wings", rarity: "legendary" },
+  "aura_golden_runes": { price: 620, category: "aura", rarity: "legendary" },
+  "aura_glitch_matrix": { price: 700, category: "aura", rarity: "legendary" },
+  "frame_galaxy_portal": { price: 750, category: "frame", rarity: "legendary" },
+  "frame_royal_baroque": { price: 820, category: "frame", rarity: "legendary" }
 };
 
 /**
@@ -11107,11 +11632,23 @@ function handleStudentSaveMonster(ss, payload) {
 
   var currentConfig = getStudentMonsterConfig(ss, auth.studentNumber);
 
-  // Preserve existing owned accessories if incoming payload omitted or did not include them
-  if (currentConfig && currentConfig.accessories) {
-    if (!monster.accessories) monster.accessories = {};
-    if (Array.isArray(currentConfig.accessories.owned) && !monster.accessories.owned) {
-      monster.accessories.owned = currentConfig.accessories.owned;
+  // Authoritative server preservation: never allow student_save_monster to overwrite owned inventory
+  if (!monster.accessories || typeof monster.accessories !== "object") {
+    monster.accessories = {};
+  }
+  var authoritativeOwned = (currentConfig && currentConfig.accessories && Array.isArray(currentConfig.accessories.owned))
+    ? currentConfig.accessories.owned.slice()
+    : [];
+  monster.accessories.owned = authoritativeOwned;
+
+  var validSlotsForSave = ["hat", "glasses", "clothing", "wings", "aura", "frame"];
+  for (var vs = 0; vs < validSlotsForSave.length; vs++) {
+    var sKey = validSlotsForSave[vs];
+    if (monster.accessories[sKey]) {
+      var eqId = String(monster.accessories[sKey]).trim();
+      if (authoritativeOwned.indexOf(eqId) === -1) {
+        delete monster.accessories[sKey];
+      }
     }
   }
 
@@ -11211,8 +11748,63 @@ function handleStudentEquipAccessory(ss, payload) {
     return createJsonResponse({ success: false, error: auth.error, code: "UNAUTHORIZED" });
   }
 
-  var slot = String(payload.slot || "").trim().toLowerCase();
   var validSlots = ["hat", "glasses", "clothing", "wings", "aura", "frame"];
+  var currentMonster = getStudentMonsterConfig(ss, auth.studentNumber);
+  var accessories = currentMonster.accessories || {};
+  var owned = Array.isArray(accessories.owned) ? accessories.owned : [];
+
+  // Batch look equip mode (for "Equip Previewed Look" atomic multi-slot outfit application)
+  if (payload.slots && typeof payload.slots === "object" && !Array.isArray(payload.slots)) {
+    var pendingUpdates = {};
+    for (var sIdx = 0; sIdx < validSlots.length; sIdx++) {
+      var sName = validSlots[sIdx];
+      if (!Object.prototype.hasOwnProperty.call(payload.slots, sName)) continue;
+      var rawVal = payload.slots[sName];
+      var nextId = rawVal ? String(rawVal).trim() : null;
+      if (nextId) {
+        if (owned.indexOf(nextId) === -1) {
+          return createJsonResponse({
+            success: false,
+            error: "Cannot equip unowned accessory: " + nextId,
+            code: "NOT_OWNED",
+            unownedItemId: nextId,
+            unownedSlot: sName
+          });
+        }
+        var catEntry = MONSTER_SHOP_CATALOG[nextId];
+        if (catEntry && catEntry.category && catEntry.category !== sName) {
+          return createJsonResponse({
+            success: false,
+            error: "Accessory " + nextId + " does not belong to slot " + sName,
+            code: "BAD_REQUEST"
+          });
+        }
+        pendingUpdates[sName] = nextId;
+      } else {
+        pendingUpdates[sName] = null;
+      }
+    }
+
+    for (var uKey in pendingUpdates) {
+      if (pendingUpdates[uKey]) {
+        accessories[uKey] = pendingUpdates[uKey];
+      } else {
+        delete accessories[uKey];
+      }
+    }
+
+    currentMonster.accessories = accessories;
+    var batchUpdated = saveStudentMonsterConfig(ss, auth.studentNumber, auth.class, currentMonster);
+
+    return createJsonResponse({
+      success: true,
+      monster: batchUpdated,
+      totalCoins: getStudentCoinBalance(ss, auth.studentNumber)
+    });
+  }
+
+  // Single-slot equip / unequip mode
+  var slot = String(payload.slot || "").trim().toLowerCase();
   if (validSlots.indexOf(slot) === -1) {
     return createJsonResponse({
       success: false,
@@ -11222,10 +11814,6 @@ function handleStudentEquipAccessory(ss, payload) {
   }
 
   var itemId = payload.itemId ? String(payload.itemId).trim() : null;
-  var currentMonster = getStudentMonsterConfig(ss, auth.studentNumber);
-  var accessories = currentMonster.accessories || {};
-  var owned = Array.isArray(accessories.owned) ? accessories.owned : [];
-
   if (itemId) {
     if (owned.indexOf(itemId) === -1) {
       return createJsonResponse({

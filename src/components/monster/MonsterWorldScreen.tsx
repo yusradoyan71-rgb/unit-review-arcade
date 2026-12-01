@@ -48,7 +48,7 @@ type ShopCategoryFilter = 'all' | 'hat' | 'glasses' | 'clothing' | 'wings' | 'au
 
 export const MonsterWorldScreen: React.FC = () => {
   const { navigateTo } = useArcade();
-  const { student, sessionToken, updateStudentMonster } = useAuth();
+  const { student, sessionToken, updateStudentMonster, updateStudent } = useAuth();
   const { profile: gamificationProfile, updateProfileMonster } = useGamification();
   const studentNumber = student?.studentNumber || '';
 
@@ -76,6 +76,7 @@ export const MonsterWorldScreen: React.FC = () => {
 
   // Save / Action feedback states
   const [isSaving, setIsSaving] = useState(false);
+  const [isApplyingLook, setIsApplyingLook] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [shopActionError, setShopActionError] = useState<string | null>(null);
@@ -85,7 +86,7 @@ export const MonsterWorldScreen: React.FC = () => {
   const [showHatchingModal, setShowHatchingModal] = useState<boolean>(false);
   const [showEvolutionModal, setShowEvolutionModal] = useState<boolean>(false);
 
-  // Coins balance
+  // Coins balance (reacts immediately to AuthContext updates + CoinService updates)
   const coinSummary = CoinService.getSummary(studentNumber);
   const coinBalance = student?.totalCoins ?? coinSummary.balance;
 
@@ -101,6 +102,10 @@ export const MonsterWorldScreen: React.FC = () => {
             setPreviewAccessories(res.monster.accessories || {});
             updateStudentMonster?.(res.monster);
             updateProfileMonster?.(res.monster);
+            if (typeof res.totalCoins === 'number') {
+              CoinService.setBalance(studentNumber, res.totalCoins);
+              updateStudent?.({ totalCoins: res.totalCoins });
+            }
           }
         })
         .catch((err) => {
@@ -128,12 +133,7 @@ export const MonsterWorldScreen: React.FC = () => {
     return () => {
       isCancelled = true;
     };
-  }, [studentNumber, sessionToken, milestone.isHatched, milestone.evolutionTier, updateStudentMonster, updateProfileMonster]);
-
-  // Keep preview accessories synced when monster updates
-  useEffect(() => {
-    setPreviewAccessories(monster.accessories || {});
-  }, [monster]);
+  }, [studentNumber, sessionToken, milestone.isHatched, milestone.evolutionTier, updateStudentMonster, updateProfileMonster, updateStudent]);
 
   // Handle Egg Tap
   const handleEggTap = () => {
@@ -209,9 +209,63 @@ export const MonsterWorldScreen: React.FC = () => {
     }));
   };
 
+  const OUTFIT_SLOTS: Array<'hat' | 'glasses' | 'clothing' | 'wings' | 'aura' | 'frame'> = [
+    'hat', 'glasses', 'clothing', 'wings', 'aura', 'frame',
+  ];
+
   const handleResetPreview = () => {
     sounds.playTap();
+    setShopActionError(null);
+    setShopActionSuccess(null);
     setPreviewAccessories(monster.accessories || {});
+  };
+
+  const handleApplyPreviewLook = async () => {
+    if (!studentNumber) return;
+    sounds.playTap();
+    setShopActionError(null);
+    setShopActionSuccess(null);
+
+    const owned = monster.accessories?.owned || [];
+    const unownedFitted: string[] = [];
+    const targetSlots: Partial<Record<'hat' | 'glasses' | 'clothing' | 'wings' | 'aura' | 'frame', string | null>> = {};
+
+    for (const slotKey of OUTFIT_SLOTS) {
+      const fittedId = previewAccessories[slotKey] ? String(previewAccessories[slotKey]).trim() : null;
+      if (fittedId && !owned.includes(fittedId)) {
+        const itemObj = FUTURE_SHOP_CATALOG.find((it) => it.id === fittedId);
+        unownedFitted.push(itemObj?.name || fittedId);
+      }
+      targetSlots[slotKey] = fittedId || null;
+    }
+
+    if (unownedFitted.length > 0) {
+      sounds.playError();
+      setShopActionError(`Buy or remove unowned preview items before saving look: ${unownedFitted.join(', ')}`);
+      setTimeout(() => setShopActionError(null), 5000);
+      return;
+    }
+
+    setIsApplyingLook(true);
+    const result = await MonsterService.equipLook(studentNumber, sessionToken || undefined, targetSlots);
+    setIsApplyingLook(false);
+
+    if (result.success && result.monster) {
+      sounds.playSuccess();
+      setMonster(result.monster);
+      setPreviewAccessories(result.monster.accessories || {});
+      updateStudentMonster?.(result.monster);
+      updateProfileMonster?.(result.monster);
+      if (typeof result.totalCoins === 'number') {
+        updateStudent?.({ totalCoins: result.totalCoins });
+      }
+      setShopActionSuccess('Saved your complete previewed outfit!');
+      setTimeout(() => setShopActionSuccess(null), 3500);
+    } else {
+      sounds.playError();
+      setShopActionError(result.error || 'Could not equip previewed outfit.');
+      setTimeout(() => setShopActionError(null), 4500);
+    }
   };
 
   const handleBuyAccessory = async (item: ShopAccessoryItem) => {
@@ -238,11 +292,19 @@ export const MonsterWorldScreen: React.FC = () => {
     if (result.success && result.monster) {
       sounds.playSuccess();
       setMonster(result.monster);
-      setPreviewAccessories(result.monster.accessories || {});
+      setPreviewAccessories((prev) => ({
+        ...prev,
+        [item.category]: item.id,
+        owned: result.monster.accessories?.owned,
+      }));
       updateStudentMonster?.(result.monster);
       updateProfileMonster?.(result.monster);
-      setShopActionSuccess(`Purchased ${item.name}! Check your fitting mirror.`);
-      setTimeout(() => setShopActionSuccess(null), 3500);
+      if (typeof result.totalCoins === 'number') {
+        CoinService.setBalance(studentNumber, result.totalCoins);
+        updateStudent?.({ totalCoins: result.totalCoins });
+      }
+      setShopActionSuccess(`Purchased ${item.name}! Click "Equip Previewed Look" or "Equip" to save.`);
+      setTimeout(() => setShopActionSuccess(null), 4000);
     } else {
       sounds.playError();
       setShopActionError(result.error || 'Purchase failed.');
@@ -269,7 +331,11 @@ export const MonsterWorldScreen: React.FC = () => {
     if (result.success && result.monster) {
       sounds.playSuccess();
       setMonster(result.monster);
-      setPreviewAccessories(result.monster.accessories || {});
+      setPreviewAccessories((prev) => ({
+        ...prev,
+        [item.category]: newId,
+        owned: result.monster.accessories?.owned,
+      }));
       updateStudentMonster?.(result.monster);
       updateProfileMonster?.(result.monster);
       setShopActionSuccess(newId ? `Equipped ${item.name}!` : `Unequipped ${item.name}.`);
@@ -1158,16 +1224,51 @@ export const MonsterWorldScreen: React.FC = () => {
                   )}
                 </div>
 
-                {/* Revert look button */}
-                <div className="pt-2 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={handleResetPreview}
-                    className="text-xs font-bold text-slate-500 hover:text-rose-600 flex items-center gap-1.5 transition px-3 py-1.5 rounded-xl hover:bg-slate-100"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Revert to Saved Look</span>
-                  </button>
+                {/* Equip Previewed Look & Revert Look Actions */}
+                <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
+                  {(() => {
+                    const savedAcc = monster.accessories || {};
+                    const hasPreviewChanges = OUTFIT_SLOTS.some(
+                      (s) => (previewAccessories[s] || null) !== (savedAcc[s] || null)
+                    );
+                    const ownedSet = new Set(savedAcc.owned || []);
+                    const hasUnownedFitted = OUTFIT_SLOTS.some(
+                      (s) => Boolean(previewAccessories[s]) && !ownedSet.has(String(previewAccessories[s]))
+                    );
+
+                    return (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleApplyPreviewLook}
+                          disabled={isApplyingLook || !hasPreviewChanges}
+                          className={`w-full sm:w-auto px-4 py-2 rounded-xl text-xs font-black transition flex items-center justify-center gap-1.5 ${
+                            !hasPreviewChanges
+                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                              : hasUnownedFitted
+                              ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300'
+                              : 'btn-game-emerald shadow-sm'
+                          }`}
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{isApplyingLook ? 'Saving Look...' : 'Equip Previewed Look'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleResetPreview}
+                          disabled={!hasPreviewChanges}
+                          className={`w-full sm:w-auto text-xs font-bold flex items-center justify-center gap-1.5 transition px-3 py-2 rounded-xl ${
+                            hasPreviewChanges
+                              ? 'text-slate-600 hover:text-rose-600 hover:bg-slate-100'
+                              : 'text-slate-400 cursor-not-allowed'
+                          }`}
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Revert to Saved Look</span>
+                        </button>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -1473,8 +1574,8 @@ export const MonsterWorldScreen: React.FC = () => {
 
               <div className="pt-3 border-t border-slate-200 text-[11px] font-medium text-slate-600 space-y-1">
                 <div className="flex justify-between">
-                  <span>Bonus:</span>
-                  <span className="text-amber-700 font-black">+10% Coin Bonus</span>
+                  <span>Body Form:</span>
+                  <span className="text-purple-700 font-black">Agile Runner</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Status:</span>

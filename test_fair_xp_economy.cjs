@@ -366,16 +366,55 @@ achSheet.appendRow(['ach_seed_801', 'stu_801', '801', '8A', 'first_game', 'First
 
 const attemptsSnapshotBeforeMig = attemptsSheet.rows.map((r) => [...r]);
 
-// Test dryRunFairXpReconciliation is 100% READ-ONLY
+// Test dryRunFairXpReconciliation is 100% READ-ONLY and prints full audit summary via Logger.log
 const writesBeforeRecon = ss.getTotalWrites();
 const sheetsBeforeRecon = ss.getSheets().length;
+const capturedLogs = [];
+const origLoggerLog = env.ctx.Logger.log;
+env.ctx.Logger.log = (msg) => { capturedLogs.push(String(msg)); };
 const recon = ctx.dryRunFairXpReconciliation(ss);
+env.ctx.Logger.log = origLoggerLog;
 check(recon.success === true && recon.dryRun === true, 'dryRunFairXpReconciliation succeeds');
 check(ss.getTotalWrites() === writesBeforeRecon, 'dryRunFairXpReconciliation performed 0 sheet writes');
 check(ss.getSheets().length === sheetsBeforeRecon, 'dryRunFairXpReconciliation created 0 new sheets');
+check(capturedLogs.length === 1, 'dryRunFairXpReconciliation prints full audit summary via Logger.log');
+const loggedRecon = JSON.parse(capturedLogs[0]);
+check(
+  loggedRecon.studentCount === recon.totalStudentsAudited &&
+  loggedRecon.summary &&
+  loggedRecon.summary.preservedLifetimeXpTotal === recon.summary.aggregatePreservedLifetimeXp &&
+  loggedRecon.summary.totalZeroXpFallbackRowsDetected === 1 &&
+  Array.isArray(loggedRecon.discrepancies) &&
+  loggedRecon.discrepancies.some((d) => d.type === 'zero_xp_fallback_rows' && d.studentNumber === '801' && d.fallbackDeltaXp === 125),
+  'Logged JSON summary includes studentCount, preservedLifetimeXpTotal, zero-XP fallback rows, and discrepancies'
+);
 const s801Recon = recon.students.find((s) => s.studentNumber === '801');
 check(s801Recon.rawAttemptXpSum === 400 && s801Recon.legacyDisplayedXp === 525 && s801Recon.legacyZeroXpRowCount === 1, 'Reconciliation accurately distinguishes rawAttemptXpSum (400) vs legacyDisplayedXp (525) & zeroXpRows (1)');
 check(s801Recon.monsterUnlocked === true && s801Recon.projectedNewSeasonXp === 0, 'Reconciliation detects Monster unlocked (525 >= 500) & Season XP starts at 0');
+
+// Test showFairXpAuditReport() writes formatted "Fair_XP_Audit_Report" tab without modifying student data or activating Fair XP
+const studentsRowsBeforeAudit = JSON.stringify(studentsSheet.rows);
+const attemptsRowsBeforeAudit = JSON.stringify(attemptsSheet.rows);
+const auditRes1 = ctx.showFairXpAuditReport(ss);
+check(auditRes1.success === true && auditRes1.reportSheetName === 'Fair_XP_Audit_Report', 'showFairXpAuditReport succeeds and creates Fair_XP_Audit_Report sheet');
+check(ctx.isFairXpSeasonActive(ss) === false && !ss.getSheetByName('Season_Config') && !ss.getSheetByName('XP_Season_Baselines'), 'showFairXpAuditReport does NOT activate Fair XP or create Season_Config/Baselines');
+check(JSON.stringify(studentsSheet.rows) === studentsRowsBeforeAudit && JSON.stringify(attemptsSheet.rows) === attemptsRowsBeforeAudit, 'showFairXpAuditReport leaves Students and Attempts rows 100% untouched');
+
+const auditSheet = ss.getSheetByName('Fair_XP_Audit_Report');
+const auditValues = auditSheet ? auditSheet.getDataRange().getValues() : [];
+const preservedRow = auditValues.find((r) => r[0] === 'Total Preserved Lifetime XP');
+const fallbackRow = auditValues.find((r) => r[0] === 'Zero-XP Fallback Rows Count');
+const s801AuditRow = auditValues.find((r) => r[0] === '801');
+check(Boolean(preservedRow) && preservedRow[1] === recon.summary.preservedLifetimeXpTotal, 'Fair_XP_Audit_Report displays exact Total Preserved Lifetime XP in summary');
+check(Boolean(fallbackRow) && fallbackRow[1] === 1, 'Fair_XP_Audit_Report displays exact Zero-XP Fallback Rows Count (1)');
+check(
+  Boolean(s801AuditRow) && s801AuditRow[4] === 400 && s801AuditRow[5] === 1 && s801AuditRow[6] === 125 && s801AuditRow[7] === 525,
+  'Fair_XP_Audit_Report shows per-student Raw Attempts XP (400), Zero-XP Fallback Rows (1), Delta (125), and Preserved Lifetime XP (525) for 801'
+);
+
+// Idempotency: second run refreshes ONLY Fair_XP_Audit_Report with identical row count
+const auditRes2 = ctx.showFairXpAuditReport(ss);
+check(auditRes2.success === true && auditSheet.getLastRow() === auditRes1.rowsWritten && ctx.isFairXpSeasonActive(ss) === false, 'Repeated showFairXpAuditReport refreshes Fair_XP_Audit_Report cleanly with zero duplication and leaves Fair XP dormant');
 
 // Execute Migration
 const seasonStartIso = '2026-12-01T00:00:00.000Z';
@@ -1114,6 +1153,179 @@ const rbLocked = ctx.rollbackFairXpMigration(ss);
 env.mockLock.tryLock = origTryLock;
 check(migLocked.success === false && migLocked.code === 'LOCK_TIMEOUT', 'executeFairXpMigration fails closed on lock timeout');
 check(rbLocked.success === false && rbLocked.code === 'LOCK_TIMEOUT', 'rollbackFairXpMigration fails closed on lock timeout');
+
+// ---------------------------------------------------------------------------
+// TEST 8: Production-Like Audit Consistency & Discrepancy Detection
+// ---------------------------------------------------------------------------
+console.log('\n--- TEST 8: Production-Like Audit Consistency & Discrepancy Detection ---');
+const prodEnv = createGasEnv();
+const prodSs = prodEnv.ss;
+const prodCtx = prodEnv.ctx;
+prodCtx.setupArcadeDatabase(prodSs);
+const pStudentsSheet = prodSs.getSheetByName('Students');
+const pAttemptsSheet = prodSs.getSheetByName('Attempts');
+const pSHdr = prodCtx.CONFIG.STUDENT_HEADERS;
+const pAHdr = prodCtx.CONFIG.ATTEMPT_HEADERS;
+
+// Clear default seed students & seed realistic 15-student roster matching production-scale XP + 4 zero-XP rows
+pStudentsSheet.rows = [pStudentsSheet.rows[0]];
+pAttemptsSheet.rows = [pAttemptsSheet.rows[0]];
+
+function appendProdStudent(num, name, cls, grade) {
+  const r = new Array(pSHdr.length).fill('');
+  const set = (k, v) => { const idx = pSHdr.indexOf(k); if (idx !== -1) r[idx] = v; };
+  set('student_id', `stu_${num}`);
+  set('student_number', num);
+  set('full_name', name);
+  set('class', cls);
+  set('grade', grade);
+  set('is_active', true);
+  pStudentsSheet.appendRow(r);
+}
+function appendProdAttempt(attId, num, unitId, actId, xp, pct, status = 'completed', compAt = '2026-10-15T10:00:00.000Z') {
+  const r = new Array(pAHdr.length).fill('');
+  const set = (k, v) => { const idx = pAHdr.indexOf(k); if (idx !== -1) r[idx] = v; };
+  set('attempt_id', attId);
+  set('session_id', 'sess_prod');
+  set('student_id', `stu_${num}`);
+  set('student_number', num);
+  set('unit_id', unitId);
+  set('activity_id', actId);
+  set('score', pct === 100 ? 10 : 8);
+  set('total_questions', 10);
+  set('percentage', pct);
+  set('completed_at', compAt);
+  set('status', status);
+  set('xp_earned', xp);
+  pAttemptsSheet.appendRow(r);
+}
+
+const prodRoster = [
+  ['101', 'Ahmet Yilmaz', '7A', 'grade-7', [1120]],
+  ['102', 'Zeynep Kaya', '7A', 'grade-7', [980]],
+  ['103', 'Mehmet Demir', '7A', 'grade-7', [845]],
+  ['104', 'Elif Sahin', '7B', 'grade-7', [720]],
+  ['105', 'Emre Celik', '7B', 'grade-7', [610]],
+  ['106', 'Selin Arslan', '7B', 'grade-7', [515]],
+  ['107', 'Burak Koc', '8A', 'grade-8', [440]],
+  ['108', 'Merve Aydin', '8A', 'grade-8', [365]],
+  ['109', 'Caner Kurt', '8A', 'grade-8', [290]],
+  ['110', 'Defne Oz', '8A', 'grade-8', [215]],
+  ['111', 'Yusuf Ak', '8B', 'grade-8', [145]],
+  ['112', 'Nisa Yildiz', '8B', 'grade-8', [96]],
+  ['113', 'Kaan Polat', '8B', 'grade-8', [80]],
+  ['114', 'Ece Tas', '7A', 'grade-7', [0]],
+  ['115', 'Arda Gunes', '8B', 'grade-8', []], // 0 attempts student
+];
+// Note: sum of stored xp above = 1120+980+845+720+610+515+440+365+290+215+145+96+80 = 6421!
+for (const [num, name, cls, grade, xps] of prodRoster) {
+  appendProdStudent(num, name, cls, grade);
+  xps.forEach((xp, idx) => {
+    if (xp > 0) appendProdAttempt(`prod_att_${num}_${idx}`, num, 'g7-u1', 'g7-u1-qb', xp, 100);
+  });
+}
+// Add 4 historical zero-XP fallback rows across 3 students totaling exactly +500 XP (3x 100% @ 125 XP + 1x 100% @ 125 XP)
+appendProdAttempt('prod_att_z1', '101', 'g7-u2', 'g7-u2-qb', 0, 100); // +125
+appendProdAttempt('prod_att_z2', '101', 'g7-u3', 'g7-u3-qb', 0, 100); // +125 (same student: 2 rows)
+appendProdAttempt('prod_att_z3', '104', 'g7-u2', 'g7-u2-qb', 0, 100); // +125
+appendProdAttempt('prod_att_z4', '114', 'g7-u2', 'g7-u2-qb', '', 100); // +125
+// Add 1 non-completed row (ignored) + 1 Games Zone row (ignored pre-season) + 1 orphaned attempt (flagged)
+appendProdAttempt('prod_att_abandon', '102', 'g7-u1', 'g7-u1-qb', 0, 0, 'abandoned');
+appendProdAttempt('prod_att_gz_ignore', '103', 'games_zone', 'gz_word_ninja', 0, 100, 'completed');
+appendProdAttempt('prod_att_orphan', '999', 'g7-u1', 'g7-u1-qb', 125, 100, 'completed');
+
+const prodRecon = prodCtx.dryRunFairXpReconciliation(prodSs);
+check(
+  prodRecon.success === true &&
+  prodRecon.studentCount === 15 &&
+  prodRecon.summary.aggregateRawAttemptXp === 6421 &&
+  prodRecon.summary.totalLegacyFallbackDelta === 500 &&
+  prodRecon.summary.totalZeroXpFallbackRowsDetected === 4 &&
+  prodRecon.summary.preservedLifetimeXpTotal === 6921 &&
+  prodRecon.summary.studentsWithZeroXpFallbackCount === 3 &&
+  prodRecon.discrepancyCount === 4, // 3 fallback students + 1 orphaned attempt
+  `Production-like reconciliation matches exact totals (Raw=6421, Delta=+500, Preserved=6921, ZeroRows=4, ZeroStudents=3, Discrepancies=4)`
+);
+
+const prodAudit = prodCtx.showFairXpAuditReport(prodSs);
+const pReportSheet = prodSs.getSheetByName('Fair_XP_Audit_Report');
+const pRows = pReportSheet.getDataRange().getValues();
+const findSummaryVal = (label) => {
+  const found = pRows.find((r) => r[0] === label);
+  return found ? found[1] : undefined;
+};
+check(
+  prodAudit.success === true &&
+  findSummaryVal('Student Count') === 15 &&
+  findSummaryVal('Total Raw Attempts.xp_earned') === 6421 &&
+  findSummaryVal('Total Preserved Lifetime XP') === 6921 &&
+  findSummaryVal('Zero-XP Fallback Adjustment (+XP)') === 500 &&
+  findSummaryVal('Zero-XP Fallback Rows Count') === 4 &&
+  findSummaryVal('Students With Zero-XP Fallback') === 3 &&
+  findSummaryVal('Total Discrepancies Detected') === 4 &&
+  prodCtx.isFairXpSeasonActive(prodSs) === false,
+  'Fair_XP_Audit_Report summary accurately displays 6421 raw, +500 fallback, 6921 preserved, 3 zero-fallback students, 4 discrepancies, and keeps Fair XP inactive'
+);
+
+// Reproduce exact pre-update mismatch shape (older dryRun missing preservedLifetimeXpTotal/studentsWithZeroXpFallbackCount/discrepancies)
+const legacyShapeRecon = {
+  success: true,
+  dryRun: true,
+  fairXpCurrentlyActive: false,
+  totalStudentsAudited: prodRecon.totalStudentsAudited,
+  totalAttemptsAudited: prodRecon.totalAttemptsAudited,
+  totalAnswersAudited: prodRecon.totalAnswersAudited,
+  summary: {
+    aggregateRawAttemptXp: 6421,
+    aggregatePreservedLifetimeXp: 6921,
+    totalZeroXpFallbackRowsDetected: 4,
+    totalLegacyFallbackDelta: 500,
+    studentsWithMonsterUnlocked: prodRecon.summary.studentsWithMonsterUnlocked,
+    projectedNewSeasonXpPerStudent: 0,
+  },
+  students: prodRecon.students,
+};
+const legacyRecoveryReport = prodCtx.showFairXpAuditReport(prodSs, legacyShapeRecon);
+const pRowsAfterLegacy = pReportSheet.getDataRange().getValues();
+const findLegacyVal = (label) => {
+  const found = pRowsAfterLegacy.find((r) => r[0] === label);
+  return found ? found[1] : undefined;
+};
+check(
+  legacyRecoveryReport.preservedLifetimeXpTotal === 6921 &&
+  findLegacyVal('Total Preserved Lifetime XP') === 6921 &&
+  findLegacyVal('Students With Zero-XP Fallback') === 3 &&
+  findLegacyVal('Total Discrepancies Detected') >= 4 &&
+  legacyRecoveryReport.discrepancies.some((d) => d.type === 'summary_inconsistency_detected'),
+  'Legacy reconciliation shape recovers exact 6921 Preserved XP + 3 fallback students and flags summary_inconsistency_detected'
+);
+
+// Corrupted summary reporting 0 preserved XP / 0 fallback students / 0 discrepancies MUST be flagged, never silently 0
+const corruptedRecon = {
+  ...legacyShapeRecon,
+  studentCount: 15,
+  discrepancyCount: 0,
+  discrepancies: [],
+  summary: {
+    studentCount: 15,
+    aggregateRawAttemptXp: 6421,
+    aggregatePreservedLifetimeXp: 0,
+    preservedLifetimeXpTotal: 0,
+    totalZeroXpFallbackRowsDetected: 4,
+    totalLegacyFallbackDelta: 500,
+    studentsWithZeroXpFallbackCount: 0,
+    projectedNewSeasonXpPerStudent: 0,
+  },
+  students: prodRecon.students,
+};
+const corruptedReport = prodCtx.showFairXpAuditReport(prodSs, corruptedRecon);
+check(
+  corruptedReport.preservedLifetimeXpTotal === 6921 &&
+  corruptedReport.studentsWithZeroXpFallbackCount === 3 &&
+  corruptedReport.discrepancyCount >= 2 &&
+  corruptedReport.discrepancies.some((d) => d.type === 'summary_inconsistency_detected'),
+  'Corrupted 0-summary reconciliation never silently reports 0; computes 6921 and flags summary_inconsistency_detected'
+);
 
 console.log('\n======================================================');
 console.log(`🎉 ALL FAIR XP ECONOMY TESTS PASSED! (${passed} checks, 0 failures)`);

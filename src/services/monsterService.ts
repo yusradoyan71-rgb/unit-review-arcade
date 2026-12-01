@@ -428,6 +428,80 @@ export class MonsterService {
   }
 
   /**
+   * Atomically equips a complete previewed outfit (multiple owned slots at once).
+   */
+  public static async equipLook(
+    studentNumber: string,
+    sessionToken: string | undefined,
+    look: Partial<Record<'hat' | 'glasses' | 'clothing' | 'wings' | 'aura' | 'frame', string | null>>
+  ): Promise<{ success: boolean; monster: MonsterConfig; totalCoins?: number; error?: string }> {
+    const validSlots: Array<'hat' | 'glasses' | 'clothing' | 'wings' | 'aura' | 'frame'> = [
+      'hat', 'glasses', 'clothing', 'wings', 'aura', 'frame',
+    ];
+    const currentMonster = this.getMonster(studentNumber);
+    const owned = currentMonster.accessories?.owned || [];
+
+    const sanitizedLook: Record<string, string | null> = {};
+    for (const slot of validSlots) {
+      if (Object.prototype.hasOwnProperty.call(look, slot)) {
+        const val = look[slot] ? String(look[slot]).trim() : null;
+        if (val && !owned.includes(val)) {
+          return {
+            success: false,
+            monster: currentMonster,
+            error: `Cannot equip unowned accessory: ${val}`,
+          };
+        }
+        sanitizedLook[slot] = val;
+      }
+    }
+
+    if (sessionToken) {
+      try {
+        const response = await ApiService.equipAccessoryLook(sessionToken, sanitizedLook);
+        if (response && response.success && response.monster) {
+          const updated = this.updateCachedMonster(studentNumber, response.monster);
+          if (response.totalCoins !== undefined) {
+            CoinService.setBalance(studentNumber, response.totalCoins);
+          }
+          return { success: true, monster: updated, totalCoins: response.totalCoins };
+        }
+        return {
+          success: false,
+          monster: currentMonster,
+          error: response?.error || 'Failed to save previewed outfit on server.',
+        };
+      } catch (err) {
+        return {
+          success: false,
+          monster: currentMonster,
+          error: err instanceof Error ? err.message : 'Network error applying previewed outfit.',
+        };
+      }
+    }
+
+    // Offline / guest fallback
+    const updatedAccessories: MonsterAccessories = { ...currentMonster.accessories };
+    for (const slot of validSlots) {
+      if (Object.prototype.hasOwnProperty.call(sanitizedLook, slot)) {
+        const val = sanitizedLook[slot];
+        if (val) {
+          updatedAccessories[slot] = val;
+        } else {
+          delete updatedAccessories[slot];
+        }
+      }
+    }
+    const updatedMonster: MonsterConfig = {
+      ...currentMonster,
+      accessories: updatedAccessories,
+      updatedAt: new Date().toISOString(),
+    };
+    const cached = this.updateCachedMonster(studentNumber, updatedMonster);
+    return { success: true, monster: cached, totalCoins: CoinService.getBalance(studentNumber) };
+  }
+
+  /**
    * Synchronizes classroom behavior reward grants into Monster World inventory (Phase 8/3.4C).
    * Maps reward grants (e.g. hat_monster_crown, wings_magic, etc.) into monster accessories.owned.
    * Guarantees:

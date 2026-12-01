@@ -195,11 +195,11 @@ export const StudentProfileModal: React.FC = () => {
           {/* Level & XP Hero Passport Card */}
           <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-br from-sky-50 via-indigo-50/60 to-purple-50 border-2 border-sky-200 shadow-sm relative overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <div className="w-18 h-18 rounded-2xl bg-white border-2 border-indigo-200 flex items-center justify-center p-1.5 shrink-0 overflow-hidden shadow-sm">
+              <div className="flex items-center gap-5">
+                <div className="w-24 h-24 rounded-2xl bg-white border-2 border-indigo-200 flex items-center justify-center p-2.5 shrink-0 overflow-visible shadow-sm">
                   <MonsterAvatar
                     config={monsterConfig}
-                    size={64}
+                    size={68}
                     animate
                     frame={monsterConfig.accessories?.frame}
                     stage={milestoneInfo.stage}
