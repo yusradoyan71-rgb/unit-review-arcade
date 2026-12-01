@@ -75,7 +75,9 @@ export const ClassLeaderboardModal: React.FC = () => {
                 </h2>
               </div>
               <p className="text-xs text-slate-500 font-medium">
-                Official English Arcade XP Rankings for Class {activeLeaderboardClass}
+                {leaderboard?.fairXpActive
+                  ? `Fair XP Season Rankings for Class ${activeLeaderboardClass}`
+                  : `Official English Arcade XP Rankings for Class ${activeLeaderboardClass}`}
               </p>
             </div>
           </div>
@@ -209,7 +211,9 @@ export const ClassLeaderboardModal: React.FC = () => {
                         </span>
                         <span className="text-[11px] font-medium truncate">{entry.levelTitle}</span>
                         <span className="text-[10px] text-slate-400 hidden sm:inline">
-                          • {entry.activitiesCompleted} completed
+                          • {leaderboard?.fairXpActive && typeof entry.questionsMastered === 'number'
+                              ? `${entry.questionsMastered} mastered`
+                              : `${entry.activitiesCompleted} completed`}
                         </span>
                       </div>
                     </div>
@@ -217,9 +221,20 @@ export const ClassLeaderboardModal: React.FC = () => {
 
                   {/* XP Total */}
                   <div className="text-right shrink-0">
-                    <span className="font-mono text-base sm:text-lg font-black text-amber-600 block">
-                      {entry.totalXp} <span className="text-xs font-bold text-amber-500">XP</span>
-                    </span>
+                    {leaderboard?.fairXpActive ? (
+                      <>
+                        <span className="font-mono text-base sm:text-lg font-black text-emerald-600 block">
+                          {entry.seasonXp ?? 0} <span className="text-xs font-bold text-emerald-500">Season XP</span>
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-400 font-semibold block">
+                          Lifetime: {entry.totalXp.toLocaleString()} XP
+                        </span>
+                      </>
+                    ) : (
+                      <span className="font-mono text-base sm:text-lg font-black text-amber-600 block">
+                        {entry.totalXp} <span className="text-xs font-bold text-amber-500">XP</span>
+                      </span>
+                    )}
                   </div>
                 </div>
               );
@@ -229,7 +244,7 @@ export const ClassLeaderboardModal: React.FC = () => {
 
         {/* Footer Note */}
         <div className="pt-3 border-t-2 border-slate-100 flex items-center justify-between text-xs text-slate-400 font-mono font-medium shrink-0 relative z-10">
-          <span>Ranked by verified curriculum XP</span>
+          <span>{leaderboard?.fairXpActive ? 'Ranked by Fair Season XP' : 'Ranked by verified curriculum XP'}</span>
           <span>Deterministic tie-breaking</span>
         </div>
       </motion.div>

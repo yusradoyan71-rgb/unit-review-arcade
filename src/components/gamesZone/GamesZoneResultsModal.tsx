@@ -125,8 +125,14 @@ export const GamesZoneResultsModal: React.FC<GamesZoneResultsModalProps> = ({
               <Zap className="w-4 h-4 fill-current" />
             </div>
             <div className="text-left">
-              <span className="text-xs font-black text-sky-900 block">Games Zone XP</span>
-              <span className="text-[10px] text-slate-500 font-medium">Daily Anti-Farming Protected</span>
+              <span className="text-xs font-black text-sky-900 block">Fair Season XP</span>
+              <span className="text-[10px] text-slate-500 font-medium">
+                {attempt.xpPolicyVersion === 'fair_xp_v2'
+                  ? attempt.xpEarned > 0
+                    ? `${attempt.firstCorrectCount || 0} new (+2) • ${attempt.recoveryCorrectCount || 0} recovery (+1)`
+                    : 'Already mastered • Practice anytime!'
+                  : '+2 new • +1 recovery • 0 mastered'}
+              </span>
             </div>
           </div>
           <span className="text-base font-black font-mono text-sky-700">

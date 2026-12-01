@@ -4,6 +4,7 @@ import type { GradeId } from '../../../types/schema';
 import type {
   GamesZoneDifficulty,
   GamesZoneAttemptRecord,
+  GamesZoneQuestionOutcome,
   VocabularyInvadersItem,
 } from '../../../types/gamesZone';
 import { getQuestionsForGame } from '../../../data/gamesZone';
@@ -89,6 +90,7 @@ export const VocabularyInvadersGame: React.FC<VocabularyInvadersGameProps> = ({
   const timeoutsRef = useRef<number[]>([]);
   const keysDownRef = useRef<Record<string, boolean>>({});
   const startTimeRef = useRef(Date.now());
+  const outcomesRef = useRef<GamesZoneQuestionOutcome[]>([]);
 
   // Performance telemetry counters
   const correctCountRef = useRef(0);
@@ -137,14 +139,6 @@ export const VocabularyInvadersGame: React.FC<VocabularyInvadersGameProps> = ({
       const effectiveIncorrect = Math.max(finalIncorrect, totalQ - finalCorrect);
       const duration = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
 
-      const { xpEarned } = GamesZoneService.calculateXpEarned(
-        studentNumber,
-        difficulty,
-        finalCorrect,
-        totalQ,
-        accuracy
-      );
-
       const record: GamesZoneAttemptRecord = {
         attemptId: `gz_vi_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         gameId: 'vocabulary_invaders',
@@ -158,9 +152,10 @@ export const VocabularyInvadersGame: React.FC<VocabularyInvadersGameProps> = ({
         correctAnswers: finalCorrect,
         incorrectAnswers: effectiveIncorrect,
         accuracyPercentage: accuracy,
-        xpEarned,
+        xpEarned: 0,
         durationSeconds: duration,
         completedAt: new Date().toISOString(),
+        questionOutcomes: [...outcomesRef.current],
       };
 
       GamesZoneService.saveAttempt(record);
@@ -184,6 +179,7 @@ export const VocabularyInvadersGame: React.FC<VocabularyInvadersGameProps> = ({
     shieldsRef.current = 3;
     correctCountRef.current = 0;
     incorrectCountRef.current = 0;
+    outcomesRef.current = [];
     startTimeRef.current = Date.now();
 
     const sim = simStateRef.current;
@@ -281,6 +277,16 @@ export const VocabularyInvadersGame: React.FC<VocabularyInvadersGameProps> = ({
     incorrectCountRef.current += 1;
     shieldsRef.current -= 1;
     setShields(shieldsRef.current);
+    outcomesRef.current.push(
+      GamesZoneService.buildOutcome({
+        questionId: currentQ.id,
+        questionOrder: outcomesRef.current.length + 1,
+        questionPrompt: currentQ.prompt,
+        studentResponse: '[Shield Breached]',
+        correctAnswer: currentQ.targetWord,
+        isCorrect: false,
+      })
+    );
 
     setHitFeedback({
       isSuccess: false,
@@ -370,6 +376,18 @@ export const VocabularyInvadersGame: React.FC<VocabularyInvadersGameProps> = ({
             });
 
             const currentQ = questions[currentIndex];
+            if (currentQ) {
+              outcomesRef.current.push(
+                GamesZoneService.buildOutcome({
+                  questionId: currentQ.id,
+                  questionOrder: outcomesRef.current.length + 1,
+                  questionPrompt: currentQ.prompt,
+                  studentResponse: hitShip.word,
+                  correctAnswer: currentQ.targetWord,
+                  isCorrect: hitShip.isCorrect,
+                })
+              );
+            }
 
             if (hitShip.isCorrect) {
               // Direct hit on correct target!

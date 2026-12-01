@@ -82,10 +82,49 @@ export const GamesZoneContainer: React.FC<GamesZoneContainerProps> = ({
     setIsPlaying(false);
     setIsPaused(false);
 
-    // If authenticated student, award Games Zone coins server-side
+    // If authenticated student, submit Fair XP question outcomes AND record Games Zone coins separately
     if (studentNumber && studentNumber !== 'guest' && sessionToken && selectedGame) {
       const attemptId = record.attemptId || `gz_${record.gameId}_${Date.now()}`;
-      ApiService.recordGamesZoneCoins({
+
+      const fairXpPromise = ApiService.completeGamesZoneAttempt({
+        sessionToken,
+        attemptId,
+        gameId: record.gameId,
+        gameTitle: record.gameTitle,
+        gradeId: record.gradeId,
+        difficulty: record.difficulty,
+        score: record.score,
+        totalQuestions: record.totalQuestions,
+        correctAnswers: record.correctAnswers,
+        incorrectAnswers: record.incorrectAnswers,
+        accuracyPercentage: record.accuracyPercentage,
+        durationSeconds: record.durationSeconds,
+        completedAt: record.completedAt,
+        questionOutcomes: record.questionOutcomes || [],
+      })
+        .then((res) => {
+          if (res.success) {
+            setLastAttempt((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    xpEarned: typeof res.xpEarned === 'number' ? res.xpEarned : prev.xpEarned,
+                    seasonXp: res.seasonXp,
+                    totalXp: res.totalXp,
+                    firstCorrectCount: res.firstCorrectCount,
+                    recoveryCorrectCount: res.recoveryCorrectCount,
+                    alreadyMasteredCount: res.alreadyMasteredCount,
+                    xpPolicyVersion: res.xpPolicyVersion,
+                  }
+                : prev
+            );
+          }
+        })
+        .catch(() => {
+          // Offline — server remains authoritative on reconnect
+        });
+
+      const coinsPromise = ApiService.recordGamesZoneCoins({
         sessionToken,
         gameId: record.gameId,
         difficulty: record.difficulty,
@@ -100,15 +139,10 @@ export const GamesZoneContainer: React.FC<GamesZoneContainerProps> = ({
               updateStudent?.({ totalCoins: res.totalCoins });
               CoinService.setBalance(studentNumber, res.totalCoins);
             }
-            try {
-              refreshProfile?.();
-            } catch {
-              // ignore
-            }
           }
         })
         .catch(() => {
-          // Offline fallback
+          // Offline fallback for Coins
           const fallback = CoinService.calculateGamesZoneCoins(
             studentNumber,
             record.difficulty,
@@ -122,6 +156,14 @@ export const GamesZoneContainer: React.FC<GamesZoneContainerProps> = ({
             updateStudent?.({ totalCoins: newBal });
           }
         });
+
+      Promise.allSettled([fairXpPromise, coinsPromise]).then(() => {
+        try {
+          refreshProfile?.();
+        } catch {
+          // ignore
+        }
+      });
     }
   };
 

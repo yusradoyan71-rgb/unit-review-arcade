@@ -2498,7 +2498,7 @@ export const WORD_FISHING_BANK: WordFishingBank = {
         "distractorWords": [
           "Eutrophication",
           "Biodegradation",
-          "Photosynthesis"
+          "Deforestation"
         ],
         "explanation": "Bioaccumulation concentrates toxic heavy metals in apex predators."
       },
@@ -2690,7 +2690,7 @@ export const WORD_FISHING_BANK: WordFishingBank = {
         "distractorWords": [
           "Isolationism",
           "Colonialism",
-          "Feudalism"
+          "Federation"
         ],
         "explanation": "Cosmic diplomacy envisions peaceful cooperation across star systems."
       },
@@ -2846,7 +2846,7 @@ export const WORD_FISHING_BANK: WordFishingBank = {
         "distractorWords": [
           "Extradition",
           "Citizenship",
-          "Sanction"
+          "Embassy"
         ],
         "explanation": "Diplomatic immunity protects foreign ambassadors from host jurisdiction."
       },
@@ -2858,7 +2858,7 @@ export const WORD_FISHING_BANK: WordFishingBank = {
         "distractorWords": [
           "Referendum",
           "Manifesto",
-          "Treaty"
+          "Policy"
         ],
         "explanation": "Municipal ordinances regulate city zoning and community safety."
       },
@@ -4550,15 +4550,15 @@ export const WORD_FISHING_BANK: WordFishingBank = {
       },
       {
         "id": "wf_g8_m_58",
-        "cluePrompt": "Hook the biological process converting light photons into chemical energy",
+        "cluePrompt": "Hook the green pigment that absorbs sunlight inside plant leaves",
         "clueCategory": "Science",
-        "targetWord": "Photosynthesis",
+        "targetWord": "Chlorophyll",
         "distractorWords": [
           "Respiration",
           "Oxidation",
           "Decomposition"
         ],
-        "explanation": "Photosynthesis synthesizes glucose and oxygen inside green chloroplasts."
+        "explanation": "Chlorophyll absorbs light energy inside green plant leaves."
       },
       {
         "id": "wf_g8_m_59",

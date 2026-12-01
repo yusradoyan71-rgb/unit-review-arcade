@@ -481,6 +481,7 @@ export class ApiService {
     try {
       return await this.postRequest<PersonalizedLearningApiResponse>(apiUrl, {
         action: 'student_record_mistake_retry',
+        clientPolicyVersion: 'fair_xp_v2',
         sessionToken,
         ...payload,
       });
@@ -612,6 +613,7 @@ export class ApiService {
     try {
       return await this.postRequest(apiUrl, {
         action: 'student_record_games_zone_coins',
+        clientPolicyVersion: 'fair_xp_v2',
         ...params,
       });
     } catch (err) {
@@ -621,6 +623,69 @@ export class ApiService {
         coinsEarned: 0,
         totalCoins: 0,
         isCapped: false,
+        error: err instanceof Error ? err.message : 'Network error',
+      };
+    }
+  }
+
+  /**
+   * Authoritative Fair XP completion handler for all 9 Games Zone mini-games.
+   * Keeps Games Zone Coin rewards strictly separate (recorded via recordGamesZoneCoins).
+   */
+  public static async completeGamesZoneAttempt(params: {
+    sessionToken: string;
+    attemptId: string;
+    gameId: string;
+    gameTitle: string;
+    gradeId: string;
+    difficulty: string;
+    score: number;
+    totalQuestions: number;
+    correctAnswers: number;
+    incorrectAnswers: number;
+    accuracyPercentage: number;
+    durationSeconds: number;
+    completedAt: string;
+    questionOutcomes: Array<{
+      answerId?: string;
+      questionId: string;
+      parentQuestionId?: string;
+      word?: string;
+      questionOrder: number;
+      questionPrompt: string;
+      studentResponse: string;
+      correctAnswer: string;
+      isCorrect: boolean;
+      timeSpentSeconds?: number;
+      timestamp?: string;
+    }>;
+  }): Promise<{
+    success: boolean;
+    xpEarned?: number;
+    seasonXp?: number;
+    totalXp?: number;
+    firstCorrectCount?: number;
+    recoveryCorrectCount?: number;
+    alreadyMasteredCount?: number;
+    xpPolicyVersion?: string;
+    alreadyCompleted?: boolean;
+    error?: string;
+  }> {
+    const apiUrl = this.getApiUrl();
+    if (!apiUrl || !params.sessionToken) {
+      return { success: false, xpEarned: 0, error: 'Offline' };
+    }
+    try {
+      return await this.postRequest(apiUrl, {
+        action: 'games_zone_complete_attempt',
+        clientPolicyVersion: 'fair_xp_v2',
+        ...params,
+      });
+    } catch (err) {
+      console.warn('[ApiService] Failed to complete Games Zone attempt:', err);
+      return {
+        success: false,
+        xpEarned: 0,
         error: err instanceof Error ? err.message : 'Network error',
       };
     }

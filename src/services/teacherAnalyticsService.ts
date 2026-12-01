@@ -32,10 +32,14 @@ export class TeacherAnalyticsService {
     unitId: string = '',
     activityId: string = '',
     unitTitle: string = ''
-  ): 'unit_review' | 'general_english' | 'mixed_practice' {
+  ): 'unit_review' | 'general_english' | 'mixed_practice' | 'games_zone' {
     const uId = (unitId || '').toLowerCase();
     const aId = (activityId || '').toLowerCase();
     const title = (unitTitle || '').toLowerCase();
+
+    if (uId === 'games_zone' || aId.startsWith('gz_') || title.includes('games zone')) {
+      return 'games_zone';
+    }
 
     if (uId.includes('unit_mixed') || aId.includes('act_mixed') || title.includes('mixed practice')) {
       return 'mixed_practice';
@@ -103,27 +107,44 @@ export class TeacherAnalyticsService {
         totalXpEarned: 0,
         totalTimeSpentSeconds: 0,
       },
+      gamesZone: {
+        totalAttempts: 0,
+        completedAttempts: 0,
+        averageScore: 0,
+        uniqueStudentsCount: 0,
+        totalXpEarned: 0,
+        totalTimeSpentSeconds: 0,
+      },
     };
 
     const studentSets = {
       unitReview: new Set<string>(),
       generalEnglish: new Set<string>(),
       mixedPractice: new Set<string>(),
+      gamesZone: new Set<string>(),
     };
 
     const scoreSums = {
       unitReview: 0,
       generalEnglish: 0,
       mixedPractice: 0,
+      gamesZone: 0,
     };
 
     for (const att of attempts) {
       const section = this.classifyLearningSection(att.unitId, att.activityId, att.unitTitle);
       const studentNum = (att as unknown as { studentNumber?: string }).studentNumber || '';
 
-      const target = summary[section === 'unit_review' ? 'unitReview' : section === 'general_english' ? 'generalEnglish' : 'mixedPractice'];
-      const set = studentSets[section === 'unit_review' ? 'unitReview' : section === 'general_english' ? 'generalEnglish' : 'mixedPractice'];
-      const scoreKey = section === 'unit_review' ? 'unitReview' : section === 'general_english' ? 'generalEnglish' : 'mixedPractice';
+      const key =
+        section === 'general_english'
+          ? 'generalEnglish'
+          : section === 'mixed_practice'
+          ? 'mixedPractice'
+          : section === 'games_zone'
+          ? 'gamesZone'
+          : 'unitReview';
+      const target = summary[key]!;
+      const set = studentSets[key];
 
       target.totalAttempts++;
       target.totalTimeSpentSeconds += att.durationSeconds || 0;
@@ -131,15 +152,20 @@ export class TeacherAnalyticsService {
 
       if (att.status === 'completed') {
         target.completedAttempts++;
-        scoreSums[scoreKey] += att.percentage || 0;
-        // Estimate XP: 20 base + (percentage * 0.8)
-        target.totalXpEarned += Math.round(20 + ((att.percentage || 0) * 0.8));
+        scoreSums[key] += att.percentage || 0;
+        target.totalXpEarned += typeof att.xpEarned === 'number' ? Math.max(0, att.xpEarned) : 0;
       }
     }
 
     summary.unitReview.uniqueStudentsCount = studentSets.unitReview.size;
     summary.generalEnglish.uniqueStudentsCount = studentSets.generalEnglish.size;
     summary.mixedPractice.uniqueStudentsCount = studentSets.mixedPractice.size;
+    if (summary.gamesZone) {
+      summary.gamesZone.uniqueStudentsCount = studentSets.gamesZone.size;
+      summary.gamesZone.averageScore = summary.gamesZone.completedAttempts > 0
+        ? Math.round(scoreSums.gamesZone / summary.gamesZone.completedAttempts)
+        : 0;
+    }
 
     summary.unitReview.averageScore = summary.unitReview.completedAttempts > 0
       ? Math.round(scoreSums.unitReview / summary.unitReview.completedAttempts)
@@ -357,21 +383,25 @@ export class TeacherAnalyticsService {
           if (att.status === 'completed') {
             uCompleted++;
             uScoreSum += att.percentage || 0;
-            totalXp += Math.round(20 + ((att.percentage || 0) * 0.8));
+            totalXp += typeof att.xpEarned === 'number' ? Math.max(0, att.xpEarned) : 0;
           }
         } else if (section === 'general_english') {
           gAttempts++;
           if (att.status === 'completed') {
             gCompleted++;
             gScoreSum += att.percentage || 0;
-            totalXp += Math.round(20 + ((att.percentage || 0) * 0.8));
+            totalXp += typeof att.xpEarned === 'number' ? Math.max(0, att.xpEarned) : 0;
           }
         } else if (section === 'mixed_practice') {
           mAttempts++;
           if (att.status === 'completed') {
             mCompleted++;
             mScoreSum += att.percentage || 0;
-            totalXp += Math.round(20 + ((att.percentage || 0) * 0.8));
+            totalXp += typeof att.xpEarned === 'number' ? Math.max(0, att.xpEarned) : 0;
+          }
+        } else if (section === 'games_zone') {
+          if (att.status === 'completed') {
+            totalXp += typeof att.xpEarned === 'number' ? Math.max(0, att.xpEarned) : 0;
           }
         }
       }
@@ -388,7 +418,7 @@ export class TeacherAnalyticsService {
         grade: student.grade,
         lastLoginAt: student.lastLoginAt,
         lastActivityDate: latestDate ? latestDate.toISOString() : (student.lastLoginAt || null),
-        totalXp: totalXp > 0 ? totalXp : (student.totalAttempts * 25),
+        totalXp,
         // Unit Review
         unitReviewAttempts: uAttempts,
         unitReviewCompleted: uCompleted,

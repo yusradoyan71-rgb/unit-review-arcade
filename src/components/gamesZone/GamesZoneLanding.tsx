@@ -10,7 +10,7 @@ import {
 import type { GradeId } from '../../types/schema';
 import type { GamesZoneGameMetadata } from '../../types/gamesZone';
 import { GAMES_ZONE_CATALOG } from '../../data/gamesZone';
-import { GamesZoneService, MAX_DAILY_GAMES_ZONE_XP } from '../../services/gamesZoneService';
+import { GamesZoneService } from '../../services/gamesZoneService';
 import { sounds } from '../../services/soundEffects';
 
 interface GamesZoneLandingProps {
@@ -124,10 +124,6 @@ export const GamesZoneLanding: React.FC<GamesZoneLandingProps> = ({
   onBackToHome,
   studentNumber = 'guest',
 }) => {
-  const todayXp = GamesZoneService.getTodayXp(studentNumber);
-  const xpPercent = Math.min(100, Math.round((todayXp / MAX_DAILY_GAMES_ZONE_XP) * 100));
-  const remainingXp = Math.max(0, MAX_DAILY_GAMES_ZONE_XP - todayXp);
-
   const getBestScore = (gameId: string) => {
     const easy = GamesZoneService.getPersonalHighScore(studentNumber, gameId as any, 'easy');
     const med = GamesZoneService.getPersonalHighScore(studentNumber, gameId as any, 'medium');
@@ -181,29 +177,21 @@ export const GamesZoneLanding: React.FC<GamesZoneLandingProps> = ({
           </p>
         </div>
 
-        {/* Daily Carnival Bounty Meter & Grade Badge */}
+        {/* Fair XP Info & Grade Badge */}
         <div className="flex flex-wrap items-center gap-3">
           
-          {/* Daily XP Cap Card */}
-          <div className="bg-white p-3.5 rounded-2xl border-2 border-amber-200 shadow-sm min-w-[230px]">
+          {/* Fair XP Policy Card */}
+          <div className="bg-white p-3.5 rounded-2xl border-2 border-emerald-200 shadow-sm min-w-[230px]">
             <div className="flex items-center justify-between text-xs font-black mb-1">
-              <span className="text-amber-900 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" /> Daily XP Bounty
+              <span className="text-emerald-900 flex items-center gap-1">
+                <Sparkles className="w-3.5 h-3.5 text-emerald-500" /> Fair Season XP
               </span>
-              <span className="font-mono text-amber-600 font-bold">
-                {todayXp} / {MAX_DAILY_GAMES_ZONE_XP} XP
+              <span className="font-mono text-emerald-600 font-bold">
+                +2 / +1 XP
               </span>
             </div>
-            
-            <div className="w-full h-2.5 rounded-full bg-amber-100 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-amber-400 to-rose-400 rounded-full transition-all duration-500"
-                style={{ width: `${xpPercent}%` }}
-              />
-            </div>
-            
-            <span className="text-[10px] text-slate-500 font-semibold mt-1 block">
-              {remainingXp > 0 ? `${remainingXp} XP remaining today` : 'Daily cap reached!'}
+            <span className="text-[10px] text-slate-600 font-semibold block">
+              +2 XP new question • +1 XP mistake recovery • Unlimited practice
             </span>
           </div>
 

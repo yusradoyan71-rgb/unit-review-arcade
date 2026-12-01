@@ -4,6 +4,7 @@ import type { GradeId } from '../../../types/schema';
 import type {
   GamesZoneDifficulty,
   GamesZoneAttemptRecord,
+  GamesZoneQuestionOutcome,
   WordNinjaItem,
 } from '../../../types/gamesZone';
 import { getQuestionsForGame } from '../../../data/gamesZone';
@@ -56,6 +57,7 @@ export const WordNinjaGame: React.FC<WordNinjaGameProps> = ({
   const [feedback, setFeedback] = useState<{ text: string; isSuccess: boolean } | null>(null);
 
   const startTimeRef = useRef(Date.now());
+  const outcomesRef = useRef<GamesZoneQuestionOutcome[]>([]);
   const arenaRef = useRef<HTMLDivElement>(null);
   const targetRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const animationFrameRef = useRef<number | null>(null);
@@ -73,6 +75,7 @@ export const WordNinjaGame: React.FC<WordNinjaGameProps> = ({
     setLives(3);
     setCorrectCount(0);
     setIncorrectCount(0);
+    outcomesRef.current = [];
     startTimeRef.current = Date.now();
   }, [gradeId, difficulty, studentNumber]);
 
@@ -157,14 +160,6 @@ export const WordNinjaGame: React.FC<WordNinjaGameProps> = ({
       const effectiveIncorrect = Math.max(finalIncorrect, totalQ - finalCorrect);
       const duration = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
 
-      const { xpEarned } = GamesZoneService.calculateXpEarned(
-        studentNumber,
-        difficulty,
-        finalCorrect,
-        totalQ,
-        accuracy
-      );
-
       const record: GamesZoneAttemptRecord = {
         attemptId: `gz_wn_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         gameId: 'word_ninja',
@@ -178,9 +173,10 @@ export const WordNinjaGame: React.FC<WordNinjaGameProps> = ({
         correctAnswers: finalCorrect,
         incorrectAnswers: effectiveIncorrect,
         accuracyPercentage: accuracy,
-        xpEarned,
+        xpEarned: 0,
         durationSeconds: duration,
         completedAt: new Date().toISOString(),
+        questionOutcomes: [...outcomesRef.current],
       };
 
       GamesZoneService.saveAttempt(record);
@@ -193,6 +189,20 @@ export const WordNinjaGame: React.FC<WordNinjaGameProps> = ({
   const handleSliceTarget = useCallback(
     (target: FloatingTarget) => {
       if (target.isSliced || isPaused) return;
+
+      const currentQ = questions[currentIndex];
+      if (currentQ) {
+        outcomesRef.current.push(
+          GamesZoneService.buildOutcome({
+            questionId: currentQ.id,
+            questionOrder: outcomesRef.current.length + 1,
+            questionPrompt: currentQ.prompt,
+            studentResponse: target.word,
+            correctAnswer: currentQ.correctWord,
+            isCorrect: target.isCorrect,
+          })
+        );
+      }
 
       // Mark sliced
       setActiveTargets((prev) =>

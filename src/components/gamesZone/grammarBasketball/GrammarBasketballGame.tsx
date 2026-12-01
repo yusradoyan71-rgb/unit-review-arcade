@@ -4,6 +4,7 @@ import type { GradeId } from '../../../types/schema';
 import type {
   GamesZoneDifficulty,
   GamesZoneAttemptRecord,
+  GamesZoneQuestionOutcome,
   GrammarBasketballItem,
 } from '../../../types/gamesZone';
 import { getQuestionsForGame } from '../../../data/gamesZone';
@@ -97,6 +98,7 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
   const livesRef = useRef(3);
 
   const startTimeRef = useRef(Date.now());
+  const outcomesRef = useRef<GamesZoneQuestionOutcome[]>([]);
   const animFrameRef = useRef<number | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
@@ -132,6 +134,7 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
     incorrectCountRef.current = 0;
     scoreRef.current = 0;
     livesRef.current = 3;
+    outcomesRef.current = [];
     setBall({
       x: BALL_START_X,
       y: BALL_START_Y,
@@ -151,14 +154,6 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
       const effectiveIncorrect = Math.max(finalIncorrect, totalQ - finalCorrect);
       const duration = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
 
-      const { xpEarned } = GamesZoneService.calculateXpEarned(
-        studentNumber,
-        difficulty,
-        finalCorrect,
-        totalQ,
-        accuracy
-      );
-
       const record: GamesZoneAttemptRecord = {
         attemptId: `gz_bb_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         gameId: 'grammar_basketball',
@@ -172,9 +167,10 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
         correctAnswers: finalCorrect,
         incorrectAnswers: effectiveIncorrect,
         accuracyPercentage: accuracy,
-        xpEarned,
+        xpEarned: 0,
         durationSeconds: duration,
         completedAt: new Date().toISOString(),
+        questionOutcomes: [...outcomesRef.current],
       };
 
       GamesZoneService.saveAttempt(record);
@@ -449,6 +445,16 @@ export const GrammarBasketballGame: React.FC<GrammarBasketballGameProps> = ({
     setIsAnswerSubmitted(true);
 
     const isCorrect = selectedOption === currentQ.correctOptionIndex;
+    outcomesRef.current.push(
+      GamesZoneService.buildOutcome({
+        questionId: currentQ.id,
+        questionOrder: outcomesRef.current.length + 1,
+        questionPrompt: currentQ.prompt,
+        studentResponse: currentQ.options[selectedOption] || '',
+        correctAnswer: currentQ.options[currentQ.correctOptionIndex] || '',
+        isCorrect,
+      })
+    );
 
     if (isCorrect) {
       if (!isMuted) sounds.playSuccess();

@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Pause, Sparkles, Lightbulb, CheckCircle2, ArrowRight, HelpCircle, Trophy } from 'lucide-react';
 import type { GradeId } from '../../../types/schema';
 import type {
   GamesZoneDifficulty,
   GamesZoneAttemptRecord,
+  GamesZoneQuestionOutcome,
   WordleEnglishItem,
 } from '../../../types/gamesZone';
 import { getQuestionsForGame } from '../../../data/gamesZone';
@@ -65,11 +66,13 @@ export const WordleEnglishGame: React.FC<WordleEnglishGameProps> = ({
   const [totalAttemptsMade, setTotalAttemptsMade] = useState(0);
   const [score, setScore] = useState(0);
   const [startTime] = useState(Date.now());
+  const outcomesRef = useRef<GamesZoneQuestionOutcome[]>([]);
 
   // Load 5 items for this session with recent history tracking
   useEffect(() => {
     const raw = getQuestionsForGame('wordle_english', gradeId, difficulty, ROUNDS_PER_SESSION, studentNumber);
     setItems(raw as WordleEnglishItem[]);
+    outcomesRef.current = [];
   }, [gradeId, difficulty, studentNumber]);
 
   const currentItem = items[roundIndex] || null;
@@ -101,14 +104,6 @@ export const WordleEnglishGame: React.FC<WordleEnglishGameProps> = ({
       const accuracy = totalRounds > 0 ? Math.round((finalSolved / totalRounds) * 100) : 0;
       const durationSeconds = Math.max(1, Math.round((Date.now() - startTime) / 1000));
 
-      const { xpEarned } = GamesZoneService.calculateXpEarned(
-        studentNumber,
-        difficulty,
-        finalSolved,
-        totalRounds,
-        accuracy
-      );
-
       const record: GamesZoneAttemptRecord = {
         attemptId: `gz_we_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         gameId: 'wordle_english',
@@ -122,9 +117,10 @@ export const WordleEnglishGame: React.FC<WordleEnglishGameProps> = ({
         correctAnswers: finalSolved,
         incorrectAnswers: Math.max(0, totalRounds - finalSolved),
         accuracyPercentage: accuracy,
-        xpEarned,
+        xpEarned: 0,
         durationSeconds,
         completedAt: new Date().toISOString(),
+        questionOutcomes: [...outcomesRef.current],
       };
 
       GamesZoneService.saveAttempt(record);
@@ -167,6 +163,18 @@ export const WordleEnglishGame: React.FC<WordleEnglishGameProps> = ({
 
     if (hasWon) {
       // Correctly guessed!
+      const wordUpper = currentItem.word.toUpperCase();
+      outcomesRef.current.push(
+        GamesZoneService.buildOutcome({
+          questionId: currentItem.id,
+          word: wordUpper,
+          questionOrder: outcomesRef.current.length + 1,
+          questionPrompt: currentItem.clue || `Wordle (${wordLength} letters)`,
+          studentResponse: currentGuess.toUpperCase(),
+          correctAnswer: wordUpper,
+          isCorrect: true,
+        })
+      );
       setIsRoundFinished(true);
       setIsSolved(true);
       const attemptsUsed = newEvaluations.length;
@@ -177,6 +185,18 @@ export const WordleEnglishGame: React.FC<WordleEnglishGameProps> = ({
       if (!isMuted) sounds.playSuccess();
     } else if (newEvaluations.length >= MAX_ATTEMPTS) {
       // Ran out of attempts
+      const wordUpper = currentItem.word.toUpperCase();
+      outcomesRef.current.push(
+        GamesZoneService.buildOutcome({
+          questionId: currentItem.id,
+          word: wordUpper,
+          questionOrder: outcomesRef.current.length + 1,
+          questionPrompt: currentItem.clue || `Wordle (${wordLength} letters)`,
+          studentResponse: currentGuess.toUpperCase(),
+          correctAnswer: wordUpper,
+          isCorrect: false,
+        })
+      );
       setIsRoundFinished(true);
       setIsSolved(false);
       if (!isMuted) sounds.playError();

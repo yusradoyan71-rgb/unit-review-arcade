@@ -4,6 +4,7 @@ import type { GradeId } from '../../../types/schema';
 import type {
   GamesZoneDifficulty,
   GamesZoneAttemptRecord,
+  GamesZoneQuestionOutcome,
   WordConnectPuzzle,
 } from '../../../types/gamesZone';
 import { getQuestionsForGame } from '../../../data/gamesZone';
@@ -77,11 +78,13 @@ export const WordConnectGame: React.FC<WordConnectGameProps> = ({
   const [bonusWordsFound, setBonusWordsFound] = useState<Set<string>>(new Set());
   const [isBonusModalOpen, setIsBonusModalOpen] = useState(false);
   const [startTime] = useState(Date.now());
+  const solvedWordHistoryRef = useRef<Record<string, boolean>>({});
 
   // Load puzzles for this session with recent history tracking
   useEffect(() => {
     const raw = getQuestionsForGame('word_connect', gradeId, difficulty, PUZZLES_PER_SESSION, studentNumber);
     setPuzzles(raw as WordConnectPuzzle[]);
+    solvedWordHistoryRef.current = {};
   }, [gradeId, difficulty, studentNumber]);
 
   const currentPuzzle = puzzles[puzzleIndex] || null;
@@ -121,17 +124,32 @@ export const WordConnectGame: React.FC<WordConnectGameProps> = ({
   // Finish whole game session
   const finishSession = useCallback(
     (finalScore: number, finalWordsFound: number) => {
+      const attemptedPuzzles = puzzles.slice(0, puzzleIndex + 1);
+      const questionOutcomes: GamesZoneQuestionOutcome[] = [];
+      let order = 1;
+      for (const p of attemptedPuzzles) {
+        for (const tw of p.targetWords) {
+          const wordUpper = tw.word.toUpperCase();
+          const scopedId = `${p.id}::${wordUpper}`;
+          const wasSolved = Boolean(solvedWordHistoryRef.current[scopedId]);
+          questionOutcomes.push(
+            GamesZoneService.buildOutcome({
+              questionId: scopedId,
+              parentQuestionId: p.id,
+              word: wordUpper,
+              questionOrder: order++,
+              questionPrompt: `Word Connect (${p.theme}): ${tw.turkishMeaning || `${wordUpper.length} letters`}`,
+              studentResponse: wasSolved ? wordUpper : '',
+              correctAnswer: wordUpper,
+              isCorrect: wasSolved,
+            })
+          );
+        }
+      }
+
       const totalTargetWords = puzzles.reduce((acc, p) => acc + p.targetWords.length, 0) || 15;
       const accuracy = totalTargetWords > 0 ? Math.min(100, Math.round((finalWordsFound / totalTargetWords) * 100)) : 0;
       const durationSeconds = Math.max(1, Math.round((Date.now() - startTime) / 1000));
-
-      const { xpEarned } = GamesZoneService.calculateXpEarned(
-        studentNumber,
-        difficulty,
-        finalWordsFound,
-        totalTargetWords,
-        accuracy
-      );
 
       const record: GamesZoneAttemptRecord = {
         attemptId: `gz_wc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -146,15 +164,16 @@ export const WordConnectGame: React.FC<WordConnectGameProps> = ({
         correctAnswers: finalWordsFound,
         incorrectAnswers: Math.max(0, totalTargetWords - finalWordsFound),
         accuracyPercentage: accuracy,
-        xpEarned,
+        xpEarned: 0,
         durationSeconds,
         completedAt: new Date().toISOString(),
+        questionOutcomes,
       };
 
       GamesZoneService.saveAttempt(record);
       onComplete(record);
     },
-    [puzzles, startTime, studentNumber, difficulty, studentClass, gradeId, onComplete]
+    [puzzles, puzzleIndex, startTime, studentNumber, difficulty, studentClass, gradeId, onComplete]
   );
 
   // Submit currently selected letters
@@ -172,6 +191,7 @@ export const WordConnectGame: React.FC<WordConnectGameProps> = ({
         setTimeout(() => setToastMessage(null), 1500);
       } else {
         // New target word found!
+        solvedWordHistoryRef.current[`${currentPuzzle.id}::${candidate}`] = true;
         const nextSet = new Set(solvedWordSet);
         nextSet.add(candidate);
         setSolvedWordSet(nextSet);

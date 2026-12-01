@@ -4,6 +4,7 @@ import type { GradeId } from '../../../types/schema';
 import type {
   GamesZoneDifficulty,
   GamesZoneAttemptRecord,
+  GamesZoneQuestionOutcome,
   GrammarRunnerItem,
 } from '../../../types/gamesZone';
 import { getQuestionsForGame } from '../../../data/gamesZone';
@@ -64,6 +65,7 @@ export const GrammarRunnerGame: React.FC<GrammarRunnerGameProps> = ({
   } | null>(null);
 
   const startTimeRef = useRef(Date.now());
+  const outcomesRef = useRef<GamesZoneQuestionOutcome[]>([]);
   // Relaxed, highly readable approach speeds
   const approachSpeed = difficulty === 'hard' ? 0.34 : difficulty === 'medium' ? 0.26 : 0.18;
   const animFrameRef = useRef<number | null>(null);
@@ -81,6 +83,7 @@ export const GrammarRunnerGame: React.FC<GrammarRunnerGameProps> = ({
     setLives(3);
     setCorrectCount(0);
     setIncorrectCount(0);
+    outcomesRef.current = [];
     startTimeRef.current = Date.now();
   }, [gradeId, difficulty, studentNumber]);
 
@@ -97,14 +100,6 @@ export const GrammarRunnerGame: React.FC<GrammarRunnerGameProps> = ({
       const effectiveIncorrect = Math.max(finalIncorrect, totalQ - finalCorrect);
       const duration = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
 
-      const { xpEarned } = GamesZoneService.calculateXpEarned(
-        studentNumber,
-        difficulty,
-        finalCorrect,
-        totalQ,
-        accuracy
-      );
-
       const record: GamesZoneAttemptRecord = {
         attemptId: `gz_gr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         gameId: 'grammar_runner',
@@ -118,9 +113,10 @@ export const GrammarRunnerGame: React.FC<GrammarRunnerGameProps> = ({
         correctAnswers: finalCorrect,
         incorrectAnswers: effectiveIncorrect,
         accuracyPercentage: accuracy,
-        xpEarned,
+        xpEarned: 0,
         durationSeconds: duration,
         completedAt: new Date().toISOString(),
+        questionOutcomes: [...outcomesRef.current],
       };
 
       GamesZoneService.saveAttempt(record);
@@ -149,6 +145,16 @@ export const GrammarRunnerGame: React.FC<GrammarRunnerGameProps> = ({
     if (!currentQ) return;
 
     const isMatch = currentLane === currentQ.correctLaneIndex;
+    outcomesRef.current.push(
+      GamesZoneService.buildOutcome({
+        questionId: currentQ.id,
+        questionOrder: outcomesRef.current.length + 1,
+        questionPrompt: currentQ.sentencePrompt,
+        studentResponse: currentQ.laneOptions[currentLane] || '',
+        correctAnswer: currentQ.laneOptions[currentQ.correctLaneIndex] || '',
+        isCorrect: isMatch,
+      })
+    );
 
     if (isMatch) {
       if (!isMuted) sounds.playSuccess();

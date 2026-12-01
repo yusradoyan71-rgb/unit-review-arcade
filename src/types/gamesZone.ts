@@ -221,6 +221,20 @@ export type MemoryMatchBank = Record<GradeId, Record<GamesZoneDifficulty, Memory
 // SESSION & TELEMETRY SCHEMAS
 // ---------------------------------------------------------------------------
 
+export interface GamesZoneQuestionOutcome {
+  answerId?: string;
+  questionId: string;
+  parentQuestionId?: string;
+  word?: string;
+  questionOrder: number;
+  questionPrompt: string;
+  studentResponse: string;
+  correctAnswer: string;
+  isCorrect: boolean;
+  timeSpentSeconds?: number;
+  timestamp?: string;
+}
+
 export interface GamesZoneAttemptRecord {
   attemptId: string;
   gameId: GamesZoneGameId;
@@ -235,9 +249,16 @@ export interface GamesZoneAttemptRecord {
   incorrectAnswers: number;
   accuracyPercentage: number;
   xpEarned: number;
+  seasonXp?: number;
+  totalXp?: number;
+  firstCorrectCount?: number;
+  recoveryCorrectCount?: number;
+  alreadyMasteredCount?: number;
+  xpPolicyVersion?: string;
   coinsEarned?: number;
   durationSeconds: number;
   completedAt: string;
+  questionOutcomes?: GamesZoneQuestionOutcome[];
 }
 
 export interface GamesZoneLeaderboardEntry {

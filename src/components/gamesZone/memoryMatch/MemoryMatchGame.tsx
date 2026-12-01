@@ -20,6 +20,7 @@ import type { GradeId } from '../../../types/schema';
 import type {
   GamesZoneDifficulty,
   GamesZoneAttemptRecord,
+  GamesZoneQuestionOutcome,
   MemoryMatchMode,
   MemoryMatchSet,
   MemoryMatchPair,
@@ -81,6 +82,7 @@ export const MemoryMatchGame: React.FC<MemoryMatchGameProps> = ({
   const isMountedRef = useRef<boolean>(true);
   const hasReportedRef = useRef<boolean>(false);
   const sessionStartTimeRef = useRef<number>(Date.now());
+  const outcomesRef = useRef<GamesZoneQuestionOutcome[]>([]);
 
   // Setup mounted guard
   useEffect(() => {
@@ -98,6 +100,7 @@ export const MemoryMatchGame: React.FC<MemoryMatchGameProps> = ({
     isLockingRef.current = false;
     hasReportedRef.current = false;
     sessionStartTimeRef.current = Date.now();
+    outcomesRef.current = [];
 
     // Fetch a set for this grade and difficulty with recent history tracking
     const sets = getQuestionsForGame('memory_match', gradeId, difficulty, 1, studentNumber) as MemoryMatchSet[];
@@ -215,8 +218,20 @@ export const MemoryMatchGame: React.FC<MemoryMatchGameProps> = ({
       setMoves((m) => m + 1);
 
       // Check for Match
+      const matchedPairObj = currentSet?.pairs.find((p) => p.pairId === firstCard.pairId);
       if (firstCard.pairId === card.pairId) {
         // --- MATCH SUCCESS ---
+        outcomesRef.current.push(
+          GamesZoneService.buildOutcome({
+            questionId: firstCard.pairId,
+            parentQuestionId: currentSet?.id,
+            questionOrder: outcomesRef.current.length + 1,
+            questionPrompt: `Memory Match: ${matchedPairObj?.leftText || firstCard.text}`,
+            studentResponse: matchedPairObj ? `${matchedPairObj.leftText} ➔ ${matchedPairObj.rightText}` : `${firstCard.text} ➔ ${card.text}`,
+            correctAnswer: matchedPairObj ? `${matchedPairObj.leftText} ➔ ${matchedPairObj.rightText}` : `${firstCard.text} ➔ ${card.text}`,
+            isCorrect: true,
+          })
+        );
         if (!isSoundMuted) {
           try { sounds.playSuccess(); } catch {}
         }
@@ -239,6 +254,17 @@ export const MemoryMatchGame: React.FC<MemoryMatchGameProps> = ({
         }
       } else {
         // --- MISMATCH ---
+        outcomesRef.current.push(
+          GamesZoneService.buildOutcome({
+            questionId: firstCard.pairId,
+            parentQuestionId: currentSet?.id,
+            questionOrder: outcomesRef.current.length + 1,
+            questionPrompt: `Memory Match: ${matchedPairObj?.leftText || firstCard.text}`,
+            studentResponse: `[Mismatch] ${firstCard.text} vs ${card.text}`,
+            correctAnswer: matchedPairObj ? `${matchedPairObj.leftText} ➔ ${matchedPairObj.rightText}` : '',
+            isCorrect: false,
+          })
+        );
         if (!isSoundMuted) {
           try { sounds.playError(); } catch {}
         }
@@ -270,14 +296,6 @@ export const MemoryMatchGame: React.FC<MemoryMatchGameProps> = ({
     const actualMoves = moves + 1; // including the final winning move
     const accuracy = Math.min(100, Math.max(20, Math.round((totalPairsCount / actualMoves) * 100)));
 
-    // Calculate XP based on difficulty and efficiency
-    let baseXP = difficulty === 'easy' ? 10 : difficulty === 'medium' ? 15 : 20;
-    if (accuracy >= 80) baseXP += 5;
-    if (accuracy === 100) baseXP += 5;
-
-    // Monster coins
-    const baseCoins = difficulty === 'easy' ? 2 : difficulty === 'medium' ? 3 : 5;
-
     const record: GamesZoneAttemptRecord = {
       attemptId: `att_mm_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       gameId: 'memory_match',
@@ -291,10 +309,10 @@ export const MemoryMatchGame: React.FC<MemoryMatchGameProps> = ({
       correctAnswers: totalPairsCount,
       incorrectAnswers: Math.max(0, actualMoves - totalPairsCount),
       accuracyPercentage: accuracy,
-      xpEarned: baseXP,
-      coinsEarned: baseCoins,
+      xpEarned: 0,
       durationSeconds: secondsElapsed,
       completedAt: new Date().toISOString(),
+      questionOutcomes: [...outcomesRef.current],
     };
 
     GamesZoneService.saveAttempt(record);

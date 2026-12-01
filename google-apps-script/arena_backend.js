@@ -235,23 +235,78 @@ function handleArenaGetCustomToken(ss, payload) {
 function getStudentArenaMetrics(ss, studentNumber, dateOverride) {
   var targetDateKey = dateOverride ? getIstanbulDateKey(dateOverride) : getIstanbulDateKey(new Date());
 
-  // 1. Calculate Academic Lifetime XP from Attempts
-  var attemptsSheet = getOrCreateSheet(ss, ARENA_CONFIG.SHEET_NAMES.ATTEMPTS);
-  var attColMap = getSheetColumnMap(attemptsSheet, CONFIG.ATTEMPT_HEADERS);
-  var attData = attemptsSheet.getDataRange().getValues();
-
+  // 1. Calculate Academic Lifetime XP
   var academicLifetimeXp = 0;
-  for (var i = 1; i < attData.length; i++) {
-    var sNum = String(attData[i][attColMap["student_number"] - 1] || "").trim();
-    if (sNum !== studentNumber) continue;
-    var status = String(attData[i][attColMap["status"] - 1] || "").trim();
-    if (status === "completed") {
-      var xp = attColMap["xp_earned"] ? Number(attData[i][attColMap["xp_earned"] - 1] || 0) : 0;
-      if (xp <= 0) {
-        var pct = Number(attData[i][attColMap["percentage"] - 1] || 0);
-        xp = 20 + Math.round((pct / 100) * 80) + (pct === 100 ? 25 : 0);
+  var useFairXp = typeof isFairXpSeasonActive === "function" && isFairXpSeasonActive(ss);
+  var arenaSeasonCfg = typeof getFairXpSeasonConfig === "function" ? getFairXpSeasonConfig(ss) : { seasonId: "fair_xp_v2", seasonStartAt: null };
+  var hasExplicitBaseline = false;
+
+  if (useFairXp && typeof getStudentBaselineXp === "function") {
+    var baseSheet = typeof getSheetRobust === "function" ? getSheetRobust(ss, CONFIG.SHEET_NAMES.XP_SEASON_BASELINES) : null;
+    if (baseSheet && baseSheet.getLastRow() > 1) {
+      var bData = baseSheet.getDataRange().getValues();
+      var bColMap = getSheetColumnMap(baseSheet, CONFIG.XP_SEASON_BASELINE_HEADERS);
+      var bsCol = bColMap["student_number"] - 1;
+      for (var bi = 1; bi < bData.length; bi++) {
+        if (String(bData[bi][bsCol] || "").trim() === studentNumber) {
+          hasExplicitBaseline = true;
+          academicLifetimeXp += Math.max(0, Number(bData[bi][bColMap["preserved_lifetime_xp"] - 1] || 0));
+          break;
+        }
       }
-      academicLifetimeXp += xp;
+    }
+    if (typeof getStudentSeasonLedgerSummary === "function") {
+      academicLifetimeXp += getStudentSeasonLedgerSummary(ss, studentNumber, arenaSeasonCfg.seasonId).totalPostSeasonXp;
+    }
+  }
+
+  if (!useFairXp || !hasExplicitBaseline) {
+    var attemptsSheet = getOrCreateSheet(ss, ARENA_CONFIG.SHEET_NAMES.ATTEMPTS);
+    var attColMap = getSheetColumnMap(attemptsSheet, CONFIG.ATTEMPT_HEADERS);
+    var attData = attemptsSheet.getDataRange().getValues();
+    var seenAttemptIds = {};
+    var seaMs = arenaSeasonCfg.seasonStartAt ? new Date(arenaSeasonCfg.seasonStartAt).getTime() : 0;
+
+    for (var i = 1; i < attData.length; i++) {
+      var sNum = String(attData[i][attColMap["student_number"] - 1] || "").trim();
+      if (sNum !== studentNumber) continue;
+      var status = String(attData[i][attColMap["status"] - 1] || "").trim();
+      if (status === "completed") {
+        var attIdStr = attColMap["attempt_id"] ? String(attData[i][attColMap["attempt_id"] - 1] || "").trim() : "";
+        if (attIdStr) seenAttemptIds[attIdStr] = true;
+        var uId = attColMap["unit_id"] ? String(attData[i][attColMap["unit_id"] - 1] || "").trim() : "";
+        var actId = attColMap["activity_id"] ? String(attData[i][attColMap["activity_id"] - 1] || "").trim() : "";
+        var isGamesZone = (uId === "games_zone" || actId.indexOf("gz_") === 0);
+        var compAtStr = String(attData[i][attColMap["completed_at"] - 1] || "");
+        var compMs = compAtStr ? new Date(compAtStr).getTime() : 0;
+        var isPostSeason = Boolean(seaMs && !isNaN(seaMs) && compMs && compMs >= seaMs);
+
+        if (useFairXp && isPostSeason) {
+          continue;
+        }
+        var rawXpVal = attColMap["xp_earned"] ? attData[i][attColMap["xp_earned"] - 1] : "";
+        var xp = Number(rawXpVal || 0);
+        if (xp <= 0 && !isGamesZone && !isPostSeason) {
+          var pct = Number(attData[i][attColMap["percentage"] - 1] || 0);
+          xp = 20 + Math.round((pct / 100) * 80) + (pct === 100 ? 25 : 0);
+        }
+        academicLifetimeXp += Math.max(0, xp);
+      }
+    }
+
+    // If rolled back after migration (seasonStartAt recorded while !useFairXp), preserve non-Attempt ledger XP (e.g. mistake retry)
+    if (!useFairXp && seaMs && !isNaN(seaMs)) {
+      var lSheetRb = typeof getSheetRobust === "function" ? getSheetRobust(ss, CONFIG.SHEET_NAMES.XP_SEASON_LEDGER) : null;
+      if (lSheetRb && lSheetRb.getLastRow() > 1) {
+        var lDataRb = lSheetRb.getDataRange().getValues();
+        var lColRb = getSheetColumnMap(lSheetRb, CONFIG.XP_SEASON_LEDGER_HEADERS);
+        for (var li = 1; li < lDataRb.length; li++) {
+          if (String(lDataRb[li][lColRb["student_number"] - 1] || "").trim() !== studentNumber) continue;
+          var lAttId = String(lDataRb[li][lColRb["attempt_id"] - 1] || "").trim();
+          if (lAttId && seenAttemptIds[lAttId]) continue;
+          academicLifetimeXp += Math.max(0, Number(lDataRb[li][lColRb["xp_delta"] - 1] || 0));
+        }
+      }
     }
   }
 

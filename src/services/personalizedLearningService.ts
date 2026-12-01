@@ -18,6 +18,7 @@ import type {
   SentenceBuilderQuestion,
   TrueFalseQuestion 
 } from '../types/schema';
+import { normalizeMatchPairId } from '../utils/questionIdentity.ts';
 import type { 
   StudentMistakeRecord, 
   StudentTopicMasteryOverview, 
@@ -208,7 +209,8 @@ export class PersonalizedLearningService {
                 for (const round of matchQ.rounds) {
                   if (round.pairs) {
                     for (const pair of round.pairs) {
-                      if (pair.id === questionId || pair.id === cleanId) {
+                      const scopedPairId = normalizeMatchPairId(q.id, pair.id);
+                      if (scopedPairId === questionId || scopedPairId === cleanId || pair.id === questionId || pair.id === cleanId) {
                         // Gather sibling distractors from same round
                         const siblingDistractors = round.pairs
                           .filter((p) => p.id !== pair.id && p.right && p.right.trim() !== pair.right.trim())
@@ -235,7 +237,7 @@ export class PersonalizedLearningService {
                         const correctOptionIndex = options.indexOf(pair.right);
 
                         const convertedMatchQuestion: AnyQuestion = {
-                          id: pair.id,
+                          id: normalizeMatchPairId(q.id, pair.id),
                           prompt: `Match: ${pair.left}`,
                           explanation: ExplanationService.formatMatchPairExplanation(pair),
                           options,
@@ -265,7 +267,8 @@ export class PersonalizedLearningService {
               // 3. Check direct pairs array on match question
               if (matchQ.pairs) {
                 for (const pair of matchQ.pairs) {
-                  if (pair.id === questionId || pair.id === cleanId) {
+                  const scopedPairId = normalizeMatchPairId(q.id, pair.id);
+                  if (scopedPairId === questionId || scopedPairId === cleanId || pair.id === questionId || pair.id === cleanId) {
                     const siblingDistractors = matchQ.pairs
                       .filter((p) => p.id !== pair.id && p.right && p.right.trim() !== pair.right.trim())
                       .map((p) => p.right.trim());
@@ -276,7 +279,7 @@ export class PersonalizedLearningService {
                     const correctOptionIndex = options.indexOf(pair.right);
 
                     const convertedMatchQuestion: AnyQuestion = {
-                      id: pair.id,
+                      id: scopedPairId,
                       prompt: `Match: ${pair.left}`,
                       explanation: ExplanationService.formatMatchPairExplanation(pair),
                       options,

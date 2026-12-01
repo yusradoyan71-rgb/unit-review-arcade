@@ -37,6 +37,18 @@ class MockRange {
     }
     this.sheet.rows[this.row - 1][this.col - 1] = val;
   }
+  setValues(values) {
+    sheetWriteCount++;
+    for (let r = 0; r < values.length; r++) {
+      const targetRow = this.row - 1 + r;
+      while (this.sheet.rows.length <= targetRow) {
+        this.sheet.rows.push(new Array(Math.max(this.sheet.headers.length, this.col - 1 + values[r].length)).fill(''));
+      }
+      for (let c = 0; c < values[r].length; c++) {
+        this.sheet.rows[targetRow][this.col - 1 + c] = values[r][c];
+      }
+    }
+  }
   getValues() {
     sheetReadCount++;
     const full = [this.sheet.headers, ...this.sheet.rows];
@@ -98,6 +110,10 @@ class MockSpreadsheet {
 
 const mockLock = {
   waitLock: (timeout) => {
+    lockAcquisitionCount++;
+    return true;
+  },
+  tryLock: (timeout) => {
     lockAcquisitionCount++;
     return true;
   },

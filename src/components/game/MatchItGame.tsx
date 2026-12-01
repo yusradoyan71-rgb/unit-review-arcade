@@ -5,6 +5,7 @@ import { sounds } from '../../services/soundEffects';
 import { useGameTracking } from '../../context/GameTrackingContext';
 import { GameResultsModal } from './GameResultsModal';
 import { ClassroomScoreboard } from './ClassroomScoreboard';
+import { normalizeMatchPairId } from '../../utils/questionIdentity';
 import { ArrowLeft, CheckCircle2, ChevronRight, Layers, Sparkles } from 'lucide-react';
 
 interface MatchItGameProps {
@@ -21,8 +22,12 @@ interface ShuffledCard {
 
 export const MatchItGame: React.FC<MatchItGameProps> = ({ activity, onExit }) => {
   const { recordAnswer, completeGame, restartGame, resumeCheckpoint, saveCheckpoint, clearCheckpoint } = useGameTracking();
-  const matchQuestion = (activity.questions[0] || {}) as MatchItQuestion;
-  const rounds: MatchRound[] = matchQuestion.rounds || [];
+  const matchQuestion = (activity.questions[0] || {}) as MatchItQuestion & { pairs?: Array<{ id: string; left: string; right: string }> };
+  const rounds: MatchRound[] = (matchQuestion.rounds && matchQuestion.rounds.length > 0)
+    ? matchQuestion.rounds
+    : (Array.isArray(matchQuestion.pairs) && matchQuestion.pairs.length > 0
+        ? [{ roundNumber: 1, title: matchQuestion.prompt || 'Match Pairs', pairs: matchQuestion.pairs }]
+        : []);
 
   const initialRoundIndex = (resumeCheckpoint && resumeCheckpoint.currentRoundIndex !== undefined && resumeCheckpoint.currentRoundIndex < rounds.length)
     ? resumeCheckpoint.currentRoundIndex
@@ -141,7 +146,7 @@ export const MatchItGame: React.FC<MatchItGameProps> = ({ activity, onExit }) =>
     const matchedPair = currentRound?.pairs.find((p) => p.id === leftCard.id);
 
     recordAnswer({
-      questionId: leftCard.id,
+      questionId: normalizeMatchPairId(matchQuestion.id, leftCard.id),
       questionOrder: nextOrder,
       questionPrompt: `Match: ${leftCard.text}`,
       studentResponse: `${leftCard.text} ➔ ${rightCard.text}`,

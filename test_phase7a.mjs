@@ -13,6 +13,8 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { WORD_NINJA_BANK } from './src/data/gamesZone/wordNinjaData.ts';
 import { GRAMMAR_RUNNER_BANK } from './src/data/gamesZone/grammarRunnerData.ts';
 import { WORD_FISHING_BANK } from './src/data/gamesZone/wordFishingData.ts';
@@ -21,9 +23,17 @@ import {
   GAMES_ZONE_CATALOG,
   getGameMetadata,
   getQuestionsForGame,
+  GRAMMAR_BASKETBALL_BANK,
+  VOCABULARY_INVADERS_BANK,
+  WORDLE_ENGLISH_BANK,
+  WORD_CONNECT_BANK,
+  MEMORY_MATCH_BANK,
 } from './src/data/gamesZone/index.ts';
-import { GamesZoneService, MAX_DAILY_GAMES_ZONE_XP } from './src/services/gamesZoneService.ts';
+import { GamesZoneService } from './src/services/gamesZoneService.ts';
 import { lineIntersectsBox } from './src/components/gamesZone/wordNinja/slicingPhysics.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 // Mock localStorage for headless Node environment
 const mockStorage = new Map();
@@ -53,16 +63,27 @@ function runTest(name, fn) {
 }
 
 // ---------------------------------------------------------------------------
-// TEST 1: CATALOG METADATA INTEGRITY
+// TEST 1: CATALOG METADATA INTEGRITY (ALL 9 GAMES ZONE GAMES)
 // ---------------------------------------------------------------------------
-runTest('Games Zone Catalog metadata conforms to architectural schema', () => {
-  assert.equal(GAMES_ZONE_CATALOG.length, 4, 'Must have exactly 4 games in Phase 7A');
-  const expectedIds = ['word_ninja', 'grammar_runner', 'word_fishing', 'sentence_tower'];
+runTest('Games Zone Catalog metadata conforms to architectural schema for all 9 games', () => {
+  assert.equal(GAMES_ZONE_CATALOG.length, 9, 'Catalog must expose all 9 unlocked Games Zone games');
+  const expectedIds = [
+    'word_ninja',
+    'grammar_runner',
+    'word_fishing',
+    'sentence_tower',
+    'grammar_basketball',
+    'vocabulary_invaders',
+    'wordle_english',
+    'word_connect',
+    'memory_match',
+  ];
 
   for (const id of expectedIds) {
     const meta = getGameMetadata(id);
     assert.ok(meta, `Metadata for ${id} must exist`);
     assert.equal(meta.id, id);
+    assert.equal(meta.isUnlocked, true, `${id} must be unlocked`);
     assert.ok(meta.title && meta.title.length > 0);
     assert.ok(meta.tagline && meta.tagline.length > 0);
     assert.ok(meta.categoryLabel && meta.categoryLabel.length > 0);
@@ -74,9 +95,9 @@ runTest('Games Zone Catalog metadata conforms to architectural schema', () => {
 });
 
 // ---------------------------------------------------------------------------
-// TEST 2: WORD NINJA DATA BANK (240 QUESTIONS)
+// TEST 2: WORD NINJA DATA BANK (480 QUESTIONS)
 // ---------------------------------------------------------------------------
-runTest('Word Ninja Data Bank has exactly 240 validated unique questions', () => {
+runTest('Word Ninja Data Bank has 480 validated unique questions (80 per grade/difficulty)', () => {
   const grades = ['grade-7', 'grade-8'];
   const diffs = ['easy', 'medium', 'hard'];
   const seenIds = new Set();
@@ -85,7 +106,7 @@ runTest('Word Ninja Data Bank has exactly 240 validated unique questions', () =>
   for (const grade of grades) {
     for (const diff of diffs) {
       const items = WORD_NINJA_BANK[grade][diff];
-      assert.equal(items.length, 40, `Word Ninja ${grade} ${diff} must contain exactly 40 items`);
+      assert.equal(items.length, 80, `Word Ninja ${grade} ${diff} must contain 80 items`);
 
       for (const item of items) {
         totalCount++;
@@ -108,13 +129,13 @@ runTest('Word Ninja Data Bank has exactly 240 validated unique questions', () =>
     }
   }
 
-  assert.equal(totalCount, 240, 'Word Ninja bank must have 240 items in total');
+  assert.equal(totalCount, 480, 'Word Ninja bank must have 480 items in total');
 });
 
 // ---------------------------------------------------------------------------
-// TEST 3: GRAMMAR RUNNER DATA BANK (240 QUESTIONS)
+// TEST 3: GRAMMAR RUNNER DATA BANK (480 QUESTIONS)
 // ---------------------------------------------------------------------------
-runTest('Grammar Runner Data Bank has exactly 240 validated unique questions with balanced lanes', () => {
+runTest('Grammar Runner Data Bank has 480 validated unique questions with balanced lanes', () => {
   const grades = ['grade-7', 'grade-8'];
   const diffs = ['easy', 'medium', 'hard'];
   const seenIds = new Set();
@@ -124,7 +145,7 @@ runTest('Grammar Runner Data Bank has exactly 240 validated unique questions wit
   for (const grade of grades) {
     for (const diff of diffs) {
       const items = GRAMMAR_RUNNER_BANK[grade][diff];
-      assert.equal(items.length, 40, `Grammar Runner ${grade} ${diff} must contain exactly 40 items`);
+      assert.equal(items.length, 80, `Grammar Runner ${grade} ${diff} must contain 80 items`);
 
       for (const item of items) {
         totalCount++;
@@ -146,18 +167,18 @@ runTest('Grammar Runner Data Bank has exactly 240 validated unique questions wit
     }
   }
 
-  assert.equal(totalCount, 240, 'Grammar Runner bank must have 240 items in total');
+  assert.equal(totalCount, 480, 'Grammar Runner bank must have 480 items in total');
 
-  // Verify lane balance (each lane roughly 1/3 of total)
+  // Verify lane balance (each lane roughly 1/3 of 480 -> ~160 each)
   for (let l = 0; l < 3; l++) {
-    assert.ok(laneCounts[l] >= 70 && laneCounts[l] <= 90, `Lane ${l} count ${laneCounts[l]} is outside balanced distribution (70-90)`);
+    assert.ok(laneCounts[l] >= 130 && laneCounts[l] <= 190, `Lane ${l} count ${laneCounts[l]} is outside balanced distribution (130-190)`);
   }
 });
 
 // ---------------------------------------------------------------------------
-// TEST 4: WORD FISHING DATA BANK (240 QUESTIONS)
+// TEST 4: WORD FISHING DATA BANK (480 QUESTIONS)
 // ---------------------------------------------------------------------------
-runTest('Word Fishing Data Bank has exactly 240 validated unique questions', () => {
+runTest('Word Fishing Data Bank has 480 validated unique questions (80 per grade/difficulty)', () => {
   const grades = ['grade-7', 'grade-8'];
   const diffs = ['easy', 'medium', 'hard'];
   const seenIds = new Set();
@@ -166,7 +187,7 @@ runTest('Word Fishing Data Bank has exactly 240 validated unique questions', () 
   for (const grade of grades) {
     for (const diff of diffs) {
       const items = WORD_FISHING_BANK[grade][diff];
-      assert.equal(items.length, 40, `Word Fishing ${grade} ${diff} must contain exactly 40 items`);
+      assert.equal(items.length, 80, `Word Fishing ${grade} ${diff} must contain 80 items`);
 
       for (const item of items) {
         totalCount++;
@@ -190,13 +211,13 @@ runTest('Word Fishing Data Bank has exactly 240 validated unique questions', () 
     }
   }
 
-  assert.equal(totalCount, 240, 'Word Fishing bank must have 240 items in total');
+  assert.equal(totalCount, 480, 'Word Fishing bank must have 480 items in total');
 });
 
 // ---------------------------------------------------------------------------
-// TEST 5: SENTENCE TOWER DATA BANK (240 QUESTIONS)
+// TEST 5: SENTENCE TOWER DATA BANK (480 QUESTIONS)
 // ---------------------------------------------------------------------------
-runTest('Sentence Tower Data Bank has exactly 240 validated unique questions with valid word mappings', () => {
+runTest('Sentence Tower Data Bank has 480 validated unique questions with valid word mappings', () => {
   const grades = ['grade-7', 'grade-8'];
   const diffs = ['easy', 'medium', 'hard'];
   const seenIds = new Set();
@@ -212,7 +233,7 @@ runTest('Sentence Tower Data Bank has exactly 240 validated unique questions wit
   for (const grade of grades) {
     for (const diff of diffs) {
       const items = SENTENCE_TOWER_BANK[grade][diff];
-      assert.equal(items.length, 40, `Sentence Tower ${grade} ${diff} must contain exactly 40 items`);
+      assert.equal(items.length, 80, `Sentence Tower ${grade} ${diff} must contain 80 items`);
 
       for (const item of items) {
         totalCount++;
@@ -248,63 +269,98 @@ runTest('Sentence Tower Data Bank has exactly 240 validated unique questions wit
     }
   }
 
-  assert.equal(totalCount, 240, 'Sentence Tower bank must have 240 items in total');
+  assert.equal(totalCount, 480, 'Sentence Tower bank must have 480 items in total');
 });
 
 // ---------------------------------------------------------------------------
-// TEST 6: TOTAL 960 QUESTIONS ACROSS ALL 4 BANKS
+// TEST 6: ALL 9 GAMES ZONE DATA BANKS COMBINED (4,320 VALIDATED ITEMS)
 // ---------------------------------------------------------------------------
-runTest('All 4 banks combined equal exactly 960 verified questions', () => {
-  const total = 240 * 4;
-  assert.equal(total, 960, 'Phase 7A delivers exactly 960 verified middle school questions');
+runTest('All 9 Games Zone data banks contain 4,320 validated unique items combined', () => {
+  const banks = [
+    ['word_ninja', WORD_NINJA_BANK],
+    ['grammar_runner', GRAMMAR_RUNNER_BANK],
+    ['word_fishing', WORD_FISHING_BANK],
+    ['sentence_tower', SENTENCE_TOWER_BANK],
+    ['grammar_basketball', GRAMMAR_BASKETBALL_BANK],
+    ['vocabulary_invaders', VOCABULARY_INVADERS_BANK],
+    ['wordle_english', WORDLE_ENGLISH_BANK],
+    ['word_connect', WORD_CONNECT_BANK],
+    ['memory_match', MEMORY_MATCH_BANK],
+  ];
+
+  let grandTotal = 0;
+  for (const [name, bank] of banks) {
+    const seen = new Set();
+    let bankTotal = 0;
+    for (const g of ['grade-7', 'grade-8']) {
+      for (const d of ['easy', 'medium', 'hard']) {
+        const items = bank[g][d];
+        assert.equal(items.length, 80, `${name} ${g} ${d} must contain 80 items`);
+        for (const item of items) {
+          assert.ok(item.id, `Missing id in ${name}`);
+          assert.ok(!seen.has(item.id), `Duplicate id ${item.id} in ${name}`);
+          seen.add(item.id);
+          bankTotal++;
+        }
+      }
+    }
+    assert.equal(bankTotal, 480, `${name} must contain 480 items total`);
+    grandTotal += bankTotal;
+  }
+
+  assert.equal(grandTotal, 4320, 'All 9 Games Zone banks combined must total 4,320 items');
 });
 
 // ---------------------------------------------------------------------------
-// TEST 7: QUESTION DISPATCHER SAMPLING & RANDOMIZATION
+// TEST 7: QUESTION DISPATCHER SAMPLING & GRADE ISOLATION (ALL 9 GAMES)
 // ---------------------------------------------------------------------------
-runTest('getQuestionsForGame returns non-empty slice of 10 randomized questions', () => {
-  const games = ['word_ninja', 'grammar_runner', 'word_fishing', 'sentence_tower'];
+runTest('getQuestionsForGame returns valid randomized slices with strict Grade 7/8 isolation across all 9 games', () => {
+  const games = [
+    ['word_ninja', 10],
+    ['grammar_runner', 10],
+    ['word_fishing', 10],
+    ['sentence_tower', 10],
+    ['grammar_basketball', 10],
+    ['vocabulary_invaders', 10],
+    ['wordle_english', 5],
+    ['word_connect', 5],
+    ['memory_match', 1],
+  ];
 
-  for (const gameId of games) {
-    const qG7 = getQuestionsForGame(gameId, 'grade-7', 'easy', 10);
-    assert.equal(qG7.length, 10, `${gameId} must return exactly 10 questions`);
+  for (const [gameId, count] of games) {
+    const qG7 = getQuestionsForGame(gameId, 'grade-7', 'easy', count);
+    assert.equal(qG7.length, count, `${gameId} must return ${count} items for G7 easy`);
 
-    const qG8 = getQuestionsForGame(gameId, 'grade-8', 'hard', 10);
-    assert.equal(qG8.length, 10, `${gameId} must return exactly 10 questions for G8 hard`);
+    const qG8 = getQuestionsForGame(gameId, 'grade-8', 'hard', count);
+    assert.equal(qG8.length, count, `${gameId} must return ${count} items for G8 hard`);
 
     // Verify Grade 7 vs Grade 8 isolation
     const g7Ids = new Set(qG7.map((q) => q.id));
     for (const q of qG8) {
-      assert.ok(!g7Ids.has(q.id), `Grade 7 and Grade 8 question pools must be completely separate`);
+      assert.ok(!g7Ids.has(q.id), `${gameId}: Grade 7 and Grade 8 pools must remain completely separate`);
     }
   }
 });
 
 // ---------------------------------------------------------------------------
-// TEST 8: ANTI-FARMING XP ENGINE
+// TEST 8: FAIR XP QUESTION OUTCOME TELEMETRY
 // ---------------------------------------------------------------------------
-runTest('Games Zone anti-farming XP calculation enforces daily cap (150 XP)', () => {
-  const student = '801';
+runTest('GamesZoneService builds standardized Fair XP outcomes without client XP fabrication', () => {
+  const outcome = GamesZoneService.buildOutcome({
+    questionId: 'wn_g7_e_01',
+    questionOrder: 1,
+    questionPrompt: 'Translate: bilgisayar',
+    studentResponse: 'computer',
+    correctAnswer: 'computer',
+    isCorrect: true,
+  });
 
-  // Session 1: Easy, 10/10 correct (100% accuracy) -> base 10 + bonus 10 = 20 XP
-  const r1 = GamesZoneService.calculateXpEarned(student, 'easy', 10, 10, 100);
-  assert.equal(r1.xpEarned, 20);
-  assert.equal(r1.isCapped, false);
-
-  // Mock saving 140 XP already today
-  mockStorage.set(`ura_games_zone_daily_xp_${student}_${new Date().toISOString().split('T')[0]}`, '140');
-
-  // Session 2: Hard, 10/10 correct (base 20 + bonus 10 = 30 XP).
-  // But available is 150 - 140 = 10 XP!
-  const r2 = GamesZoneService.calculateXpEarned(student, 'hard', 10, 10, 100);
-  assert.equal(r2.xpEarned, 10, 'Must be capped to 10 XP');
-  assert.equal(r2.isCapped, true, 'isCapped flag must be true');
-
-  // Once 150 is reached, subsequent plays award 0 XP but let student continue playing
-  mockStorage.set(`ura_games_zone_daily_xp_${student}_${new Date().toISOString().split('T')[0]}`, '150');
-  const r3 = GamesZoneService.calculateXpEarned(student, 'medium', 10, 10, 100);
-  assert.equal(r3.xpEarned, 0, 'No more XP awarded after cap');
-  assert.equal(r3.isCapped, true);
+  assert.equal(outcome.questionId, 'wn_g7_e_01');
+  assert.equal(outcome.questionOrder, 1);
+  assert.equal(outcome.studentResponse, 'computer');
+  assert.equal(outcome.isCorrect, true);
+  assert.ok(outcome.timestamp, 'Outcome must attach an ISO timestamp');
+  assert.equal(typeof GamesZoneService.calculateXpEarned, 'undefined', 'Client XP formula must be retired in favor of server Fair XP');
 });
 
 // ---------------------------------------------------------------------------
@@ -412,7 +468,7 @@ runTest('Word Ninja slicing physics reliably detects drag/swipe segment collisio
 // TEST 12: WORD NINJA - PRE-SLICE NEUTRAL STYLING & NO ANSWER LEAKS
 // ---------------------------------------------------------------------------
 runTest('Word Ninja targets have 100% neutral styling before slice with zero visual answer leakage', () => {
-  const compSource = fs.readFileSync('./src/components/gamesZone/wordNinja/WordNinjaGame.tsx', 'utf-8');
+  const compSource = fs.readFileSync(path.join(__dirname, 'src/components/gamesZone/wordNinja/WordNinjaGame.tsx'), 'utf-8');
 
   // 1. Verify that pre-sliced targets use neutral dark styling
   assert.ok(
@@ -441,7 +497,7 @@ runTest('Word Ninja targets have 100% neutral styling before slice with zero vis
   }
 
   assert.equal(preSliceStylingLeak, false, 'No visual answer leak: isCorrect must not dictate pre-slice target appearance');
-  
+
   // 3. Slicing split animations exist for top and bottom halves
   assert.ok(compSource.includes('-translate-y-3 -translate-x-3 -rotate-12'), 'Top split animation must exist');
   assert.ok(compSource.includes('translate-y-3 translate-x-3 rotate-12'), 'Bottom split animation must exist');
@@ -451,7 +507,7 @@ runTest('Word Ninja targets have 100% neutral styling before slice with zero vis
 // TEST 13: GRAMMAR RUNNER - CONTINUOUS AUTOMATIC APPROACH & PRESERVED SPEED
 // ---------------------------------------------------------------------------
 runTest('Grammar Runner automatically approaches without start button or waiting phase at perfect speed', () => {
-  const runnerSource = fs.readFileSync('./src/components/gamesZone/grammarRunner/GrammarRunnerGame.tsx', 'utf-8');
+  const runnerSource = fs.readFileSync(path.join(__dirname, 'src/components/gamesZone/grammarRunner/GrammarRunnerGame.tsx'), 'utf-8');
 
   // 1. Gate approach speeds remain strictly calibrated: easy: 0.18, medium: 0.26, hard: 0.34
   assert.ok(
@@ -516,7 +572,7 @@ runTest('Word Fishing vocabulary conforms strictly to Grade 7 & Grade 8 middle s
 // TEST 15: SENTENCE TOWER - ALTERNATIVE PERMUTATIONS & FULL BLOCK USAGE
 // ---------------------------------------------------------------------------
 runTest('Sentence Tower accepts all valid grammatical permutations and enforces full block placement', () => {
-  const towerSource = fs.readFileSync('./src/components/gamesZone/sentenceTower/SentenceTowerGame.tsx', 'utf-8');
+  const towerSource = fs.readFileSync(path.join(__dirname, 'src/components/gamesZone/sentenceTower/SentenceTowerGame.tsx'), 'utf-8');
 
   // 1. Verify component checks that all blocks must be placed before submitting
   assert.ok(

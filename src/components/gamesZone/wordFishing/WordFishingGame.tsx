@@ -4,6 +4,7 @@ import type { GradeId } from '../../../types/schema';
 import type {
   GamesZoneDifficulty,
   GamesZoneAttemptRecord,
+  GamesZoneQuestionOutcome,
   WordFishingItem,
 } from '../../../types/gamesZone';
 import { getQuestionsForGame } from '../../../data/gamesZone';
@@ -68,6 +69,7 @@ export const WordFishingGame: React.FC<WordFishingGameProps> = ({
   } | null>(null);
 
   const startTimeRef = useRef(Date.now());
+  const outcomesRef = useRef<GamesZoneQuestionOutcome[]>([]);
   const pondRef = useRef<HTMLDivElement>(null);
   const animFrameRef = useRef<number | null>(null);
 
@@ -81,6 +83,7 @@ export const WordFishingGame: React.FC<WordFishingGameProps> = ({
     setLives(3);
     setCorrectCount(0);
     setIncorrectCount(0);
+    outcomesRef.current = [];
     startTimeRef.current = Date.now();
   }, [gradeId, difficulty, studentNumber]);
 
@@ -163,14 +166,6 @@ export const WordFishingGame: React.FC<WordFishingGameProps> = ({
       const effectiveIncorrect = Math.max(finalIncorrect, totalQ - finalCorrect);
       const duration = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
 
-      const { xpEarned } = GamesZoneService.calculateXpEarned(
-        studentNumber,
-        difficulty,
-        finalCorrect,
-        totalQ,
-        accuracy
-      );
-
       const record: GamesZoneAttemptRecord = {
         attemptId: `gz_wf_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         gameId: 'word_fishing',
@@ -184,9 +179,10 @@ export const WordFishingGame: React.FC<WordFishingGameProps> = ({
         correctAnswers: finalCorrect,
         incorrectAnswers: effectiveIncorrect,
         accuracyPercentage: accuracy,
-        xpEarned,
+        xpEarned: 0,
         durationSeconds: duration,
         completedAt: new Date().toISOString(),
+        questionOutcomes: [...outcomesRef.current],
       };
 
       GamesZoneService.saveAttempt(record);
@@ -207,6 +203,17 @@ export const WordFishingGame: React.FC<WordFishingGameProps> = ({
 
     const currentQ = questions[currentIndex];
     if (!currentQ) return;
+
+    outcomesRef.current.push(
+      GamesZoneService.buildOutcome({
+        questionId: currentQ.id,
+        questionOrder: outcomesRef.current.length + 1,
+        questionPrompt: currentQ.cluePrompt,
+        studentResponse: fish.word,
+        correctAnswer: currentQ.targetWord,
+        isCorrect: fish.isTarget,
+      })
+    );
 
     if (fish.isTarget) {
       // Caught the right fish!

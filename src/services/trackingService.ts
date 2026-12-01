@@ -11,7 +11,6 @@
  */
 
 import { ApiService } from './apiService';
-import { calculateAttemptXp } from '../utils/gamification';
 import { CoinService } from './coinService';
 import type {
   StartAttemptMetadata,
@@ -505,12 +504,13 @@ export class TrackingService {
     const totalEvaluated = correctCount + incorrectCount;
     const percentage = summary.percentage ?? (totalEvaluated > 0
       ? (incorrectCount > 0
-          ? Math.round((correctCount / totalEvaluated) * 1000) / 10
-          : (summary.totalQuestions > 0 ? Math.round((summary.score / summary.totalQuestions) * 100) : 100))
+        ? Math.round((correctCount / totalEvaluated) * 1000) / 10
+        : (summary.totalQuestions > 0 ? Math.round((summary.score / summary.totalQuestions) * 100) : 100))
       : (summary.totalQuestions > 0 ? Math.round((summary.score / summary.totalQuestions) * 100) : 0));
 
-    const payload: CompleteAttemptPayload = {
+    const payload: CompleteAttemptPayload & { clientPolicyVersion?: string } = {
       action: 'game_complete_attempt',
+      clientPolicyVersion: 'fair_xp_v2',
       sessionToken,
       attemptId,
       score: summary.score,
@@ -551,20 +551,14 @@ export class TrackingService {
       if (activityId) {
         this.clearCheckpoint(studentNumber, activityId);
       }
-      const fallbackXp = calculateAttemptXp({
-        percentage,
-        isFirstCompletion: true,
-        attemptNumber: 1,
-      });
-
       const fallbackCoins = studentNumber
         ? CoinService.calculateAttemptCoins({
-            studentNumber,
-            percentage,
-            isFirstCompletion: true,
-            previousBestPercentage: 0,
-            isLevelUp: false,
-          })
+          studentNumber,
+          percentage,
+          isFirstCompletion: true,
+          previousBestPercentage: 0,
+          isLevelUp: false,
+        })
         : { totalCoins: 0, breakdown: { firstCompletion: 0, highAccuracy: 0, perfectScore: 0, dailyFirst: 0, levelUp: 0, replay: 0 } };
 
       const currentBalance = studentNumber ? CoinService.getBalance(studentNumber) : 0;
@@ -577,18 +571,18 @@ export class TrackingService {
         success: false,
         error: err instanceof Error ? err.message : 'Network error during completion sync. Saved locally.',
         gamification: {
-          xpEarned: fallbackXp.xpEarned,
-          baseCompletionXp: fallbackXp.baseCompletionXp,
-          accuracyXp: fallbackXp.accuracyXp,
-          perfectBonusXp: fallbackXp.perfectBonusXp,
-          practiceBonusXp: fallbackXp.practiceBonusXp,
-          totalXp: fallbackXp.xpEarned,
+          xpEarned: 0,
+          baseCompletionXp: 0,
+          accuracyXp: 0,
+          perfectBonusXp: 0,
+          practiceBonusXp: 0,
+          totalXp: 0,
           oldLevel: 1,
           newLevel: 1,
           isLevelUp: false,
           levelTitle: 'Novice Explorer',
           unlockedAchievements: [],
-          replayNotice: 'Offline Mode: XP saved locally; will sync when reconnected.',
+          replayNotice: 'Offline Mode: Responses queued locally; Fair XP will be verified on reconnect.',
         },
         coins: {
           coinsEarned: fallbackCoins.totalCoins,

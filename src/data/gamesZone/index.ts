@@ -21,7 +21,7 @@ import type {
   WordConnectPuzzle,
   MemoryMatchSet,
 } from '../../types/gamesZone';
-import { GamesZoneService } from '../../services/gamesZoneService';
+import { GamesZoneService } from '../../services/gamesZoneService.ts';
 
 import { WORD_NINJA_BANK } from './wordNinjaData.ts';
 import { GRAMMAR_RUNNER_BANK } from './grammarRunnerData.ts';

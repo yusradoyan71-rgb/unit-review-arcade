@@ -127,11 +127,17 @@ export const HomeScreen: React.FC = () => {
           <div className="flex flex-wrap items-center gap-3">
             
             {/* XP & Unlimited Level Progress */}
-            <div className="bg-sky-50/90 px-4 py-2 rounded-2xl border-2 border-sky-200 flex flex-col justify-center min-w-[170px] shadow-sm">
-              <div className="flex items-center justify-between text-xs font-black mb-1">
+            <div className="bg-sky-50/90 px-4 py-2 rounded-2xl border-2 border-sky-200 flex flex-col justify-center min-w-[185px] shadow-sm">
+              <div className="flex items-center justify-between gap-2 text-xs font-black mb-1">
                 <span className="text-sky-900">Level {levelInfo.level} {levelInfo.title}</span>
                 <span className="font-mono text-sky-600 font-bold">{totalXp.toLocaleString()} XP</span>
               </div>
+              {gamificationProfile?.fairXpActive && (
+                <div className="flex items-center justify-between text-[10px] font-bold text-emerald-700 mb-1">
+                  <span>Season XP</span>
+                  <span className="font-mono">{(gamificationProfile.seasonXp ?? 0).toLocaleString()} XP</span>
+                </div>
+              )}
               <div className="w-full h-2.5 rounded-full bg-sky-200 overflow-hidden">
                 <div 
                   className="h-full bg-gradient-to-r from-sky-500 via-cyan-400 to-emerald-400 rounded-full transition-all duration-500" 
@@ -274,7 +280,7 @@ export const HomeScreen: React.FC = () => {
           <div>
             <h3 className="text-base font-black font-display text-amber-950">Daily First Activity Bonus Waiting!</h3>
             <p className="text-xs text-amber-900 font-medium">
-              Complete any curriculum activity today to claim <strong className="text-amber-700">+5 Monster Coins</strong> and <strong className="text-sky-700">+20 Bonus XP</strong>.
+              Complete any curriculum activity today to claim <strong className="text-amber-700">+5 Monster Coins</strong> and earn XP for every newly mastered question.
             </p>
           </div>
         </div>
@@ -567,7 +573,7 @@ export const HomeScreen: React.FC = () => {
             }}
             className="px-4 py-2 rounded-xl btn-game-coral text-xs font-black shrink-0"
           >
-            Review (+15 XP)
+            Review Mistakes
           </button>
         </div>
 

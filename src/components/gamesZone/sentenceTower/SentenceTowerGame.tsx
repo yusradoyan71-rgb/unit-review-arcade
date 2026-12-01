@@ -4,6 +4,7 @@ import type { GradeId } from '../../../types/schema';
 import type {
   GamesZoneDifficulty,
   GamesZoneAttemptRecord,
+  GamesZoneQuestionOutcome,
   SentenceTowerItem,
 } from '../../../types/gamesZone';
 import { getQuestionsForGame } from '../../../data/gamesZone';
@@ -61,6 +62,7 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
   } | null>(null);
 
   const startTimeRef = useRef(Date.now());
+  const outcomesRef = useRef<GamesZoneQuestionOutcome[]>([]);
 
   // Load questions with recent history tracking
   useEffect(() => {
@@ -73,6 +75,7 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
     setCorrectCount(0);
     setIncorrectCount(0);
     setTowerFloors([]);
+    outcomesRef.current = [];
     startTimeRef.current = Date.now();
   }, [gradeId, difficulty, studentNumber]);
 
@@ -106,14 +109,6 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
       const effectiveIncorrect = Math.max(finalIncorrect, totalQ - finalCorrect);
       const duration = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
 
-      const { xpEarned } = GamesZoneService.calculateXpEarned(
-        studentNumber,
-        difficulty,
-        finalCorrect,
-        totalQ,
-        accuracy
-      );
-
       const record: GamesZoneAttemptRecord = {
         attemptId: `gz_st_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         gameId: 'sentence_tower',
@@ -127,9 +122,10 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
         correctAnswers: finalCorrect,
         incorrectAnswers: effectiveIncorrect,
         accuracyPercentage: accuracy,
-        xpEarned,
+        xpEarned: 0,
         durationSeconds: duration,
         completedAt: new Date().toISOString(),
+        questionOutcomes: [...outcomesRef.current],
       };
 
       GamesZoneService.saveAttempt(record);
@@ -187,6 +183,16 @@ export const SentenceTowerGame: React.FC<SentenceTowerGameProps> = ({
     const normAlts = (currentQ.alternativeSentences || []).map((alt) => normalizeSentence(alt));
 
     const isValid = normAssembled === normCanonical || normAlts.includes(normAssembled);
+    outcomesRef.current.push(
+      GamesZoneService.buildOutcome({
+        questionId: currentQ.id,
+        questionOrder: outcomesRef.current.length + 1,
+        questionPrompt: currentQ.themeOrTopic,
+        studentResponse: assembled,
+        correctAnswer: currentQ.correctSentence,
+        isCorrect: isValid,
+      })
+    );
 
     if (isValid) {
       // Correct!

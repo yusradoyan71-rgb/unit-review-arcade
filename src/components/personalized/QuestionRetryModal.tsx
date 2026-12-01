@@ -96,6 +96,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
   // Resolution state
   const [isAnswered, setIsAnswered] = useState(false);
   const [isCorrect, setIsCorrect] = useState(false);
+  const [awardedXp, setAwardedXp] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Pedagogical explanation
@@ -140,7 +141,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
       sounds.playBack();
     }
 
-    await retryMistakeQuestion(
+    const retryRes = await retryMistakeQuestion(
       mistake.questionId,
       mistake.activityId,
       mistake.unitId,
@@ -149,6 +150,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
       mistake.correctAnswer,
       mistake.questionPrompt
     );
+    setAwardedXp(typeof retryRes.xpAwarded === 'number' ? retryRes.xpAwarded : 0);
 
     setIsSubmitting(false);
     if (answeredCorrectly && onCorrected) {
@@ -181,7 +183,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
       sounds.playBack();
     }
 
-    await retryMistakeQuestion(
+    const retryRes = await retryMistakeQuestion(
       mistake.questionId,
       mistake.activityId,
       mistake.unitId,
@@ -190,6 +192,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
       correctBool ? 'True' : 'False',
       mistake.questionPrompt
     );
+    setAwardedXp(typeof retryRes.xpAwarded === 'number' ? retryRes.xpAwarded : 0);
 
     setIsSubmitting(false);
     if (answeredCorrectly && onCorrected) {
@@ -235,7 +238,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
       sounds.playBack();
     }
 
-    await retryMistakeQuestion(
+    const retryRes = await retryMistakeQuestion(
       mistake.questionId,
       mistake.activityId,
       mistake.unitId,
@@ -244,6 +247,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
       sentenceQ?.correctSentence || mistake.correctAnswer,
       mistake.questionPrompt
     );
+    setAwardedXp(typeof retryRes.xpAwarded === 'number' ? retryRes.xpAwarded : 0);
 
     setIsSubmitting(false);
     if (answeredCorrectly && onCorrected) {
@@ -522,7 +526,7 @@ export const QuestionRetryModal: React.FC<QuestionRetryModalProps> = ({
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-xs font-mono font-bold flex items-center gap-1">
                     <Award className="w-3.5 h-3.5 text-emerald-600" />
-                    +10 XP
+                    +{awardedXp} XP
                   </span>
                 </div>
               ) : (

@@ -216,9 +216,23 @@ export const StudentProfileModal: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-2.5 mt-2 text-xs text-slate-600">
-                    <span className="font-semibold">
-                      XP: <strong className="font-mono text-sky-700 font-black text-sm">{profile?.totalXp || 0}</strong>
-                    </span>
+                    {profile?.fairXpActive ? (
+                      <>
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-900 font-bold">
+                          Season XP: <strong className="font-mono font-black text-sm">{profile?.seasonXp ?? 0}</strong>
+                        </span>
+                        <span className="font-semibold">
+                          Lifetime: <strong className="font-mono text-sky-700 font-black text-sm">{profile?.totalXp || 0} XP</strong>
+                        </span>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-100 border border-sky-200 text-sky-800 font-bold">
+                          {profile?.questionsMastered ?? 0} Mastered
+                        </span>
+                      </>
+                    ) : (
+                      <span className="font-semibold">
+                        XP: <strong className="font-mono text-sky-700 font-black text-sm">{profile?.totalXp || 0}</strong>
+                      </span>
+                    )}
                     <span>•</span>
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-bold">
                       <Coins className="w-3.5 h-3.5 text-amber-600" />

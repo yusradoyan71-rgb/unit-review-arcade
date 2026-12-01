@@ -179,8 +179,9 @@ export interface StudentAttemptRecord {
   activityId: string;
   activityTitle: string;
   gameType: string;
-  learningSection?: 'unit_review' | 'general_english' | 'mixed_practice';
+  learningSection?: 'unit_review' | 'general_english' | 'mixed_practice' | 'games_zone';
   skill?: 'grammar' | 'vocabulary' | 'reading' | 'listening' | 'mixed';
+  xpEarned?: number;
   topicId?: string;
   attemptNumber: number;
   score: number;
@@ -223,8 +224,9 @@ export interface StudentAnswerRecord {
   timestamp: string | null;
   questionVersion: string | null;
   versionLabel: string;
-  learningSection?: 'unit_review' | 'general_english' | 'mixed_practice';
+  learningSection?: 'unit_review' | 'general_english' | 'mixed_practice' | 'games_zone';
   skill?: 'grammar' | 'vocabulary' | 'reading' | 'listening' | 'mixed';
+  xpEarned?: number;
 }
 
 export interface TeacherStudentDetailResponse {
@@ -299,7 +301,7 @@ export interface TeacherPublishCurriculumResponse {
 // FILTERS
 // ---------------------------------------------------------------------------
 
-export type LearningSection = 'all' | 'unit_review' | 'general_english' | 'mixed_practice';
+export type LearningSection = 'all' | 'unit_review' | 'general_english' | 'mixed_practice' | 'games_zone';
 export type SkillCategory = 'all' | 'grammar' | 'vocabulary' | 'reading' | 'listening';
 
 export interface DashboardFilterOptions {
@@ -335,6 +337,7 @@ export interface SectionBreakdownSummary {
   unitReview: SectionMetricsSummary;
   generalEnglish: SectionMetricsSummary;
   mixedPractice: SectionMetricsSummary;
+  gamesZone?: SectionMetricsSummary;
 }
 
 export interface SkillMasterySummary {

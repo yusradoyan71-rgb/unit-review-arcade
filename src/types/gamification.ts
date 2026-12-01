@@ -59,6 +59,13 @@ export interface StudentGamificationProfile {
   minXp: number;
   maxXp: number;
   totalXp: number;
+  seasonXp?: number;
+  teacherXp?: number;
+  baselineXp?: number;
+  questionsMastered?: number;
+  seasonId?: string;
+  seasonStartAt?: string | null;
+  fairXpActive?: boolean;
   currentLevelXp: number;
   nextLevelXp: number;
   progressPercent: number;
@@ -78,12 +85,18 @@ export interface LeaderboardEntry {
   minXp: number;
   maxXp: number;
   totalXp: number;
+  seasonXp?: number;
+  questionsMastered?: number;
   activitiesCompleted: number;
   isCurrentStudent: boolean;
 }
 
 export interface ClassLeaderboard {
   classId: StudentClass;
+  boardType?: 'season' | 'lifetime';
+  seasonId?: string;
+  seasonStartAt?: string | null;
+  fairXpActive?: boolean;
   entries: LeaderboardEntry[];
   currentStudentRank: number | null;
 }
@@ -94,6 +107,11 @@ export interface AttemptGamificationResult {
   accuracyXp: number;
   perfectBonusXp: number;
   practiceBonusXp: number;
+  firstCorrectCount?: number;
+  recoveryCorrectCount?: number;
+  alreadyMasteredCount?: number;
+  seasonXp?: number;
+  xpPolicyVersion?: string;
   totalXp: number;
   oldLevel: number;
   newLevel: number;

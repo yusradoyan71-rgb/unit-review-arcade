@@ -255,10 +255,15 @@ export const PersonalizedLearningProvider: React.FC<{ children: React.ReactNode 
             questionPrompt,
           });
 
+          const resAny = res as unknown as { xpAwarded?: number; data?: { xpAwarded?: number } };
+          const serverXp = typeof resAny.xpAwarded === 'number'
+            ? resAny.xpAwarded
+            : (typeof resAny.data?.xpAwarded === 'number' ? resAny.data.xpAwarded : (isCorrect ? 1 : 0));
+
           return {
             success: true,
             isCorrect,
-            xpAwarded: res.data ? (res.data as { xpAwarded?: number }).xpAwarded : isCorrect ? 10 : 0,
+            xpAwarded: serverXp,
           };
         } catch (err) {
           console.warn('Server sync for retry failed, local correction preserved:', err);
@@ -268,7 +273,7 @@ export const PersonalizedLearningProvider: React.FC<{ children: React.ReactNode 
       return {
         success: true,
         isCorrect,
-        xpAwarded: isCorrect ? 10 : 0,
+        xpAwarded: 0,
       };
     },
     [studentNumber, sessionToken, authMode]

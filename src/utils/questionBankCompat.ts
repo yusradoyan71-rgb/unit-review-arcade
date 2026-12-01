@@ -21,6 +21,7 @@ import type {
   GameType,
   GradeId,
 } from '../types/schema';
+import { normalizeMatchPairId } from './questionIdentity';
 import type {
   QuestionBankItem,
   QuestionType,
@@ -194,12 +195,19 @@ export function convertBankItemToAnyQuestion(item: QuestionBankItem): AnyQuestio
         correctOptionIndex: item.payload.correctOptionIndex ?? 0,
       } as MultipleChoiceQuestion;
 
-    case 'match_it':
+    case 'match_it': {
+      const scopedPairs = Array.isArray(item.payload.pairs)
+        ? item.payload.pairs.map((p) => ({
+            ...p,
+            id: normalizeMatchPairId(item.id, p.id),
+          }))
+        : undefined;
       return {
         ...base,
-        pairs: item.payload.pairs,
+        pairs: scopedPairs,
         rounds: (item.payload as Record<string, unknown>).rounds as MatchItQuestion['rounds'],
       } as MatchItQuestion;
+    }
 
     case 'sentence_builder':
       return {
