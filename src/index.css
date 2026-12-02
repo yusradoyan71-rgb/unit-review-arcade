@@ -234,3 +234,84 @@
 .animate-arcade-pulse {
   animation: arcade-pulse 3s ease-in-out infinite;
 }
+
+/* Monster World & Evolution Stage Animations (Phase 2) */
+@keyframes auraGentlePulse {
+  0%, 100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.aura-legendary-glow {
+  transform-origin: 100px 115px;
+  animation: auraGentlePulse 3s ease-in-out infinite;
+}
+
+@keyframes evoGentleFloat {
+  0%, 100% {
+    opacity: 0.82;
+    transform: translateY(0px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes evoSlowOrbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes evoPreviewReveal {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.evo-tier2-shimmer {
+  animation: evoGentleFloat 3.4s ease-in-out infinite;
+}
+
+.evo-titan-pulse {
+  transform-origin: 100px 115px;
+  animation: auraGentlePulse 2.8s ease-in-out infinite;
+}
+
+.evo-apex-orbit {
+  transform-origin: 100px 110px;
+  animation: evoSlowOrbit 22s linear infinite;
+}
+
+.evo-apex-twinkle {
+  transform-origin: 100px 110px;
+  animation: evoGentleFloat 2.8s ease-in-out infinite;
+}
+
+.evo-preview-reveal {
+  animation: evoPreviewReveal 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura-legendary-glow,
+  .evo-tier2-shimmer,
+  .evo-titan-pulse,
+  .evo-apex-orbit,
+  .evo-apex-twinkle,
+  .evo-preview-reveal {
+    animation: none !important;
+    transition: none !important;
+  }
+}

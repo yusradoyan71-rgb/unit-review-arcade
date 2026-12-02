@@ -215,16 +215,23 @@ for (const b of boundaryExpectations) {
 console.log('\n--- 4. Evolution Chamber UI & Reduced-Motion CSS Compliance ---');
 
 const mwsSource = fs.readFileSync(path.join(ROOT, 'src/components/monster/MonsterWorldScreen.tsx'), 'utf8');
-const appCssSource = fs.readFileSync(path.join(ROOT, 'src/App.css'), 'utf8');
+const mainEntrySource = fs.readFileSync(path.join(ROOT, 'src/main.tsx'), 'utf8');
+const indexCssSource = fs.readFileSync(path.join(ROOT, 'src/index.css'), 'utf8');
 
+check(mainEntrySource.includes('./index.css'), 'Application entrypoint imports src/index.css');
 check(mwsSource.includes('const studentXp = gamificationProfile?.totalXp ?? 0'), 'MonsterWorldScreen derives evolution progress strictly from Lifetime totalXp');
 check(mwsSource.includes('selectedEvoTier') && mwsSource.includes('evoShowAccessories'), 'Evolution Chamber provides interactive stage selector & equipped-look toggle');
 check(mwsSource.includes('Lifetime XP Milestone Progress') && mwsSource.includes('Season XP tracks seasonal leaderboards separately'), 'Evolution Chamber explains Lifetime XP vs Season XP independence');
 check(mwsSource.includes('evo-preview-reveal'), 'Evolution Chamber uses lightweight stage reveal animation');
 
-const reducedMotionIdx = appCssSource.indexOf('@media (prefers-reduced-motion: reduce)');
-const reducedMotionBlock = appCssSource.slice(reducedMotionIdx);
+const reducedMotionIdx = indexCssSource.indexOf('@media (prefers-reduced-motion: reduce)');
+const reducedMotionBlock = indexCssSource.slice(reducedMotionIdx);
 check(
+  indexCssSource.includes('.evo-tier2-shimmer') &&
+  indexCssSource.includes('.evo-titan-pulse') &&
+  indexCssSource.includes('.evo-apex-orbit') &&
+  indexCssSource.includes('.evo-apex-twinkle') &&
+  indexCssSource.includes('.evo-preview-reveal') &&
   reducedMotionIdx > -1 &&
   reducedMotionBlock.includes('.evo-tier2-shimmer') &&
   reducedMotionBlock.includes('.evo-titan-pulse') &&
@@ -232,7 +239,7 @@ check(
   reducedMotionBlock.includes('.evo-apex-twinkle') &&
   reducedMotionBlock.includes('.evo-preview-reveal') &&
   reducedMotionBlock.includes('animation: none !important'),
-  'All Phase 2 evolution animations respect @media (prefers-reduced-motion: reduce)'
+  'All Phase 2 evolution animations are defined in bundled index.css and respect @media (prefers-reduced-motion: reduce)'
 );
 
 console.log('\n======================================================');
