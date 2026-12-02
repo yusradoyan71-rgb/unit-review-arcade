@@ -2,6 +2,7 @@ import React from 'react';
 import type { MonsterConfig, MonsterBodyColor, MonsterLifecycleStage, MonsterAccessories } from '../../types/monster';
 import { DEFAULT_MONSTER_CONFIG } from '../../types/monster';
 import { getSocketTransform } from './accessorySockets';
+import { EvolutionBackdropLayer, EvolutionBodyDetailsLayer } from './EvolutionVisuals';
 import {
   ImperialRoyalCrown,
   PartyConeHat,
@@ -120,15 +121,16 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
 }) => {
   const pixelSize = typeof size === 'number' ? size : SIZE_MAP[size] || 48;
   const palette = COLOR_PALETTES[config.bodyColor] || COLOR_PALETTES.cyan;
-  const gradientId = `monster_grad_${config.bodyColor}_${Math.random().toString(36).substring(2, 6)}`;
-  const eggGradId = `egg_grad_${Math.random().toString(36).substring(2, 6)}`;
-  const auraGradId = `aura_glow_${Math.random().toString(36).substring(2, 6)}`;
-  const auraInnerGradId = `aura_inner_${Math.random().toString(36).substring(2, 6)}`;
-  const crownGradId = `crown_gold_${Math.random().toString(36).substring(2, 6)}`;
-  const wingGradLId = `wing_magic_l_${Math.random().toString(36).substring(2, 6)}`;
-  const wingGradRId = `wing_magic_r_${Math.random().toString(36).substring(2, 6)}`;
-  const silverFrameMainId = `silver_frame_main_${Math.random().toString(36).substring(2, 6)}`;
-  const silverFrameInnerId = `silver_frame_inner_${Math.random().toString(36).substring(2, 6)}`;
+  const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const gradientId = `monster_grad_${config.bodyColor}_${uid}`;
+  const eggGradId = `egg_grad_${uid}`;
+  const auraGradId = `aura_glow_${uid}`;
+  const auraInnerGradId = `aura_inner_${uid}`;
+  const crownGradId = `crown_gold_${uid}`;
+  const wingGradLId = `wing_magic_l_${uid}`;
+  const wingGradRId = `wing_magic_r_${uid}`;
+  const silverFrameMainId = `silver_frame_main_${uid}`;
+  const silverFrameInnerId = `silver_frame_inner_${uid}`;
 
   // Determine stage and evolution tier
   // If neither stage nor evolutionTier is provided, we default to hatched Stage 1 (e.g. in Monster Studio)
@@ -323,7 +325,19 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
             {/* 1. Base Ground Shadow */}
             <ellipse cx="100" cy="180" rx="55" ry="10" fill="#0f172a" opacity="0.18" filter="url(#shadow-blur)" />
 
-            {/* 2. ACCESSORY WINGS OR EVOLUTION WINGS (Behind body) */}
+            {/* 2. Body-Adapted Evolution Backdrop (kinetic fins, Titan/Apex native wings & halo) */}
+            <EvolutionBackdropLayer
+              tier={tier}
+              bodyShape={config.bodyShape}
+              palette={palette}
+              uniqueId={uid}
+              hasWings={Boolean(accessories.wings)}
+              hasAura={Boolean(accessories.aura)}
+              hasClothing={Boolean(accessories.clothing)}
+              hasHat={Boolean(accessories.hat)}
+            />
+
+            {/* 3. ACCESSORY WINGS (Behind body, rendered over evolution backdrop) */}
             {/* LAYER 2: ETHEREAL FAIRY & MAGIC WINGS + EXPANDED WINGS */}
             {accessories.wings && (
               <g transform={getSocketTransform(config.bodyShape, 'wings')}>
@@ -338,14 +352,6 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
                 {accessories.wings === 'wings_cyber_mecha' && <MechaJetThrusterWings uniqueId={wingGradLId} />}
                 {accessories.wings === 'wings_crystal_prism' && <GlacialCrystalWings uniqueId={wingGradLId} />}
                 {accessories.wings === 'wings_leaf_nature' && <SylvanSpriteLeafWings uniqueId={wingGradLId} />}
-              </g>
-            )}
-
-            {/* If no custom wing equipped, but Evolution Tier >= 3: show native Titan/Apex wings */}
-            {!accessories.wings && tier >= 3 && (
-              <g fill="#ec4899" stroke="#9d174d" strokeWidth="2.5" opacity="0.9">
-                <path d="M 50 110 C 20 80 5 60 0 75 C 5 95 25 120 48 130 Z" />
-                <path d="M 150 110 C 180 80 195 60 200 75 C 195 95 175 120 152 130 Z" />
               </g>
             )}
 
@@ -523,29 +529,17 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
               />
             )}
 
-            {/* 7. EVOLUTION BODY TRAITS */}
-            {/* Tier 2: Adventurer side speed flares */}
-            {tier === 2 && (
-              <g fill="#fde047" stroke="#ca8a04" strokeWidth="1.5">
-                <polygon points="32,130 44,120 44,140" />
-                <polygon points="168,130 156,120 156,140" />
-              </g>
-            )}
-
-            {/* Tier 3: Titan Armored Chest Emblem */}
-            {tier === 3 && (
-              <polygon points="100,105 118,125 100,145 82,125" fill="#fde047" stroke="#ca8a04" strokeWidth="2.5" />
-            )}
-
-            {/* Tier 4: Cosmic Apex Legend Star Core Chest & Halo */}
-            {tier === 4 && (
-              <g>
-                <circle cx="100" cy="130" r="18" fill="#38bdf8" stroke="#ffffff" strokeWidth="2" opacity="0.9" />
-                <circle cx="100" cy="130" r="8" fill="#fde047" />
-                <ellipse cx="100" cy="28" rx="35" ry="9" stroke="#fde047" strokeWidth="3" fill="none" opacity="0.85" />
-                <circle cx="100" cy="20" r="4" fill="#ffffff" stroke="#f59e0b" strokeWidth="1.5" />
-              </g>
-            )}
+            {/* 7. EVOLUTION BODY TRAITS (Body-adapted pauldrons, core crests, and energy sheen) */}
+            <EvolutionBodyDetailsLayer
+              tier={tier}
+              bodyShape={config.bodyShape}
+              palette={palette}
+              uniqueId={uid}
+              hasWings={Boolean(accessories.wings)}
+              hasAura={Boolean(accessories.aura)}
+              hasClothing={Boolean(accessories.clothing)}
+              hasHat={Boolean(accessories.hat)}
+            />
 
             {/* 8. Cheeks Layer */}
             {config.cheekType === 'blush_dots' && (
@@ -637,14 +631,6 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
                 <circle cx="125" cy="98" r="15" fill="#ffffff" stroke="#0f172a" strokeWidth="3" />
                 <circle cx="128" cy="102" r="7" fill="#0f172a" />
                 <circle cx="126" cy="100" r="2.5" fill="#ffffff" />
-              </g>
-            )}
-
-            {/* Apex Diamond Glints in eyes for Tier 4 */}
-            {tier === 4 && (
-              <g fill="#fde047">
-                <polygon points="76,96 78,99 83,99 79,102 81,106 76,103 72,106 74,102 70,99 75,99" />
-                <polygon points="124,96 126,99 131,99 127,102 129,106 124,103 120,106 122,102 118,99 123,99" />
               </g>
             )}
 
