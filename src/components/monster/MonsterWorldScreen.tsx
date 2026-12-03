@@ -17,17 +17,21 @@ import {
   ChevronRight,
   RotateCcw,
   X,
+  BookOpen,
 } from 'lucide-react';
 import { useArcade } from '../../context/ArcadeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useGamification } from '../../context/GamificationContext';
 import { MonsterAvatar } from './MonsterAvatar';
 import { AccessoryThumbnail } from './accessories/AccessoryThumbnail';
+import { LookbookPanel } from './LookbookPanel';
+import { MonsterpediaScreen } from './MonsterpediaScreen';
 import { MonsterService, MONSTER_OPTIONS } from '../../services/monsterService';
 import { CoinService } from '../../services/coinService';
 import { sounds } from '../../services/soundEffects';
 import {
   FUTURE_SHOP_CATALOG,
+  MAX_LOOKBOOK_PRESETS,
   MONSTER_MILESTONES,
   getMonsterMilestoneInfo,
   type MonsterConfig,
@@ -40,9 +44,11 @@ import {
   type MonsterPattern,
   type ShopAccessoryItem,
   type MonsterAccessories,
+  type MonsterAccessorySlot,
+  type MonsterOutfitPreset,
 } from '../../types/monster';
 
-type MonsterWorldView = 'hub' | 'studio' | 'shop' | 'evolution';
+type MonsterWorldView = 'hub' | 'studio' | 'shop' | 'evolution' | 'monsterpedia';
 type StudioTab = 'color' | 'shape' | 'eyes' | 'mouth' | 'features' | 'patterns';
 type ShopCategoryFilter = 'all' | 'hat' | 'glasses' | 'clothing' | 'wings' | 'aura' | 'frame' | 'rewards';
 
@@ -83,6 +89,9 @@ export const MonsterWorldScreen: React.FC = () => {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [shopActionError, setShopActionError] = useState<string | null>(null);
   const [shopActionSuccess, setShopActionSuccess] = useState<string | null>(null);
+  const [busyPresetId, setBusyPresetId] = useState<string | null>(null);
+  const [isSavingPreset, setIsSavingPreset] = useState(false);
+  const [lookbookStatus, setLookbookStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Celebration modals
   const [showHatchingModal, setShowHatchingModal] = useState<boolean>(false);
@@ -355,6 +364,102 @@ export const MonsterWorldScreen: React.FC = () => {
     }
   };
 
+  // Lookbook preset handlers (Phase 3)
+  const syncMonsterWithLookbookResult = (updatedMonster: MonsterConfig, totalCoins?: number, syncPreview = false) => {
+    setMonster(updatedMonster);
+    if (syncPreview) {
+      setPreviewAccessories(updatedMonster.accessories || {});
+    }
+    updateStudentMonster?.(updatedMonster);
+    updateProfileMonster?.(updatedMonster);
+    if (typeof totalCoins === 'number') {
+      updateStudent?.({ totalCoins });
+    }
+  };
+
+  const handleSaveLookbookPreset = async (name: string, presetId?: string) => {
+    if (!studentNumber) return;
+    sounds.playTap();
+    setLookbookStatus(null);
+    setIsSavingPreset(true);
+
+    const slotsToSave: Partial<Record<MonsterAccessorySlot, string | null>> = {};
+    for (const slot of OUTFIT_SLOTS) {
+      if (previewAccessories[slot]) {
+        slotsToSave[slot] = previewAccessories[slot];
+      }
+    }
+
+    const result = await MonsterService.saveLookbookPreset(studentNumber, sessionToken || undefined, {
+      presetId,
+      name,
+      slots: slotsToSave,
+    });
+    setIsSavingPreset(false);
+
+    if (result.success && result.monster) {
+      sounds.playSuccess();
+      syncMonsterWithLookbookResult(result.monster, result.totalCoins);
+      setLookbookStatus({ type: 'success', text: `Saved Lookbook preset "${name}"!` });
+      setTimeout(() => setLookbookStatus(null), 3500);
+    } else {
+      sounds.playError();
+      setLookbookStatus({ type: 'error', text: result.error || 'Could not save Lookbook preset.' });
+      setTimeout(() => setLookbookStatus(null), 4500);
+    }
+  };
+
+  const handlePreviewLookbookPreset = (preset: MonsterOutfitPreset) => {
+    sounds.playTap();
+    setLookbookStatus(null);
+    setPreviewAccessories({
+      ...preset.accessories,
+      owned: monster.accessories?.owned,
+      lookbooks: monster.accessories?.lookbooks,
+    });
+  };
+
+  const handleEquipLookbookPreset = async (presetId: string) => {
+    if (!studentNumber) return;
+    sounds.playTap();
+    setLookbookStatus(null);
+    setBusyPresetId(presetId);
+
+    const result = await MonsterService.equipLookbookPreset(studentNumber, sessionToken || undefined, presetId);
+    setBusyPresetId(null);
+
+    if (result.success && result.monster) {
+      sounds.playSuccess();
+      syncMonsterWithLookbookResult(result.monster, result.totalCoins, true);
+      setLookbookStatus({ type: 'success', text: 'Equipped Lookbook outfit preset!' });
+      setTimeout(() => setLookbookStatus(null), 3000);
+    } else {
+      sounds.playError();
+      setLookbookStatus({ type: 'error', text: result.error || 'Could not equip Lookbook preset.' });
+      setTimeout(() => setLookbookStatus(null), 4500);
+    }
+  };
+
+  const handleDeleteLookbookPreset = async (presetId: string) => {
+    if (!studentNumber) return;
+    sounds.playTap();
+    setLookbookStatus(null);
+    setBusyPresetId(presetId);
+
+    const result = await MonsterService.deleteLookbookPreset(studentNumber, sessionToken || undefined, presetId);
+    setBusyPresetId(null);
+
+    if (result.success && result.monster) {
+      syncMonsterWithLookbookResult(result.monster, result.totalCoins);
+      setLookbookStatus({ type: 'success', text: 'Deleted Lookbook preset.' });
+      setTimeout(() => setLookbookStatus(null), 2500);
+    } else {
+      sounds.playError();
+      setLookbookStatus({ type: 'error', text: result.error || 'Could not delete Lookbook preset.' });
+      setTimeout(() => setLookbookStatus(null), 4500);
+    }
+  };
+
   // Celebration confirm handlers
   const handleConfirmHatching = () => {
     sounds.playTap();
@@ -498,7 +603,33 @@ export const MonsterWorldScreen: React.FC = () => {
               {currentView === 'studio' && '🎨 Monster Studio'}
               {currentView === 'shop' && '🛍️ Monster Wardrobe'}
               {currentView === 'evolution' && '🌟 Evolution Chamber'}
+              {currentView === 'monsterpedia' && '📖 Monsterpedia & Lookbook'}
             </span>
+          )}
+          {currentView === 'shop' && (
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playNavigate();
+                setCurrentView('monsterpedia');
+              }}
+              className="text-xs font-black px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition inline-flex items-center gap-1.5"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Monsterpedia ({(monster.accessories?.owned || []).length}/{FUTURE_SHOP_CATALOG.length})</span>
+            </button>
+          )}
+          {currentView === 'monsterpedia' && milestone.isShopUnlocked && (
+            <button
+              type="button"
+              onClick={() => {
+                sounds.playNavigate();
+                setCurrentView('shop');
+              }}
+              className="text-xs font-black px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition inline-flex items-center gap-1.5"
+            >
+              <span>🛍️ Enter Wardrobe</span>
+            </button>
           )}
         </div>
 
@@ -592,6 +723,18 @@ export const MonsterWorldScreen: React.FC = () => {
                 </div>
               </div>
 
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playNavigate();
+                  setCurrentView('monsterpedia');
+                }}
+                className="mt-5 px-5 py-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-800 font-black text-xs inline-flex items-center gap-2 transition shadow-xs"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Browse Monsterpedia ({(monster.accessories?.owned || []).length}/{FUTURE_SHOP_CATALOG.length} Accessories)</span>
+              </button>
+
             </div>
           ) : (
             /* STAGE B: HATCHED MONSTER HOME (500+ XP) */
@@ -655,8 +798,8 @@ export const MonsterWorldScreen: React.FC = () => {
                 )}
               </div>
 
-              {/* 3 Main Action Portals */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              {/* 4 Main Action Portals */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
 
                 {/* 1. Monster Studio Portal */}
                 <div
@@ -752,6 +895,36 @@ export const MonsterWorldScreen: React.FC = () => {
                   </div>
                   <div className="mt-6 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-black text-purple-700">
                     <span>View Roadmap</span>
+                    <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition" />
+                  </div>
+                </div>
+
+                {/* 4. Monsterpedia & Lookbook Portal */}
+                <div
+                  onClick={() => {
+                    sounds.playNavigate();
+                    setCurrentView('monsterpedia');
+                  }}
+                  className="card-island p-6 bg-white border-2 border-indigo-300 hover:border-indigo-500 cursor-pointer flex flex-col justify-between shadow-md group transition-all"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2 mb-4">
+                      <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center text-2xl group-hover:scale-110 transition">
+                        📖
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-black font-mono">
+                        {FUTURE_SHOP_CATALOG.filter((it) => (monster.accessories?.owned || []).includes(it.id)).length}/{FUTURE_SHOP_CATALOG.length}
+                      </span>
+                    </div>
+                    <h3 className="text-lg font-black font-display text-slate-900 group-hover:text-indigo-700">
+                      Monsterpedia
+                    </h3>
+                    <p className="text-xs text-slate-600 font-medium mt-1">
+                      Track all 63 accessories, rarity tiers, unlock paths, and up to {MAX_LOOKBOOK_PRESETS} saved Lookbook outfits.
+                    </p>
+                  </div>
+                  <div className="mt-6 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-black text-indigo-700">
+                    <span>Open Collection ({(monster.accessories?.lookbooks || []).length}/{MAX_LOOKBOOK_PRESETS} Looks)</span>
                     <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition" />
                   </div>
                 </div>
@@ -1477,6 +1650,21 @@ export const MonsterWorldScreen: React.FC = () => {
 
           </div>
 
+          {/* Lookbook Preset Manager (Save, Name, Preview & Equip up to 3 Outfits) */}
+          <LookbookPanel
+            monster={monster}
+            stage={milestone.stage}
+            evolutionTier={milestone.evolutionTier}
+            previewAccessories={previewAccessories}
+            busyPresetId={busyPresetId}
+            isSavingPreset={isSavingPreset}
+            statusMessage={lookbookStatus}
+            onSavePreset={handleSaveLookbookPreset}
+            onPreviewPreset={handlePreviewLookbookPreset}
+            onEquipPreset={handleEquipLookbookPreset}
+            onDeletePreset={handleDeleteLookbookPreset}
+          />
+
         </div>
       )}
 
@@ -1650,13 +1838,12 @@ export const MonsterWorldScreen: React.FC = () => {
                           sounds.playTap();
                           setSelectedEvoTier(stageItem.tier);
                         }}
-                        className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 border-2 ${
-                          isSelected
-                            ? 'bg-purple-600 text-white border-purple-700 shadow-sm'
-                            : unlocked
+                        className={`px-3 py-2 rounded-xl text-xs font-black transition flex items-center gap-1.5 border-2 ${isSelected
+                          ? 'bg-purple-600 text-white border-purple-700 shadow-sm'
+                          : unlocked
                             ? 'bg-white text-slate-800 border-slate-200 hover:border-purple-300'
                             : 'bg-slate-50 text-slate-500 border-slate-200 hover:border-slate-300'
-                        }`}
+                          }`}
                       >
                         {unlocked ? (
                           <Check className={`w-3.5 h-3.5 ${isSelected ? 'text-emerald-200' : 'text-emerald-600'}`} />
@@ -1687,11 +1874,10 @@ export const MonsterWorldScreen: React.FC = () => {
                       sounds.playTap();
                       setSelectedEvoTier(stageItem.tier);
                     }}
-                    className={`card-island p-5 bg-white text-left flex flex-col justify-between shadow-lg relative overflow-visible transition-all cursor-pointer ${
-                      isSelected || isActiveTier
-                        ? `border-2 ${stageItem.cardBorderActive}`
-                        : 'border-2 border-slate-200 hover:border-purple-300'
-                    }`}
+                    className={`card-island p-5 bg-white text-left flex flex-col justify-between shadow-lg relative overflow-visible transition-all cursor-pointer ${isSelected || isActiveTier
+                      ? `border-2 ${stageItem.cardBorderActive}`
+                      : 'border-2 border-slate-200 hover:border-purple-300'
+                      }`}
                   >
                     <div className="w-full">
                       <div className="flex items-center justify-between gap-2 mb-1">
@@ -1719,9 +1905,8 @@ export const MonsterWorldScreen: React.FC = () => {
                       </p>
 
                       <div
-                        className={`my-4 flex items-center justify-center h-40 rounded-2xl bg-gradient-to-tr ${stageItem.stageBg} border border-slate-200/80 overflow-visible relative ${
-                          !unlocked ? 'opacity-90' : ''
-                        }`}
+                        className={`my-4 flex items-center justify-center h-40 rounded-2xl bg-gradient-to-tr ${stageItem.stageBg} border border-slate-200/80 overflow-visible relative ${!unlocked ? 'opacity-90' : ''
+                          }`}
                       >
                         <MonsterAvatar
                           config={monster}
@@ -1764,6 +1949,31 @@ export const MonsterWorldScreen: React.FC = () => {
           </div>
         );
       })()}
+
+      {/* ================================================================= */}
+      {/* VIEW 5: MONSTERPEDIA COLLECTION & LOOKBOOK                        */}
+      {/* ================================================================= */}
+      {currentView === 'monsterpedia' && (
+        <MonsterpediaScreen
+          monster={monster}
+          milestone={milestone}
+          studentXp={studentXp}
+          previewAccessories={previewAccessories}
+          busyPresetId={busyPresetId}
+          isSavingPreset={isSavingPreset}
+          lookbookStatus={lookbookStatus}
+          onSetPreviewAccessories={setPreviewAccessories}
+          onEquipItem={handleEquipToggle}
+          onSavePreset={handleSaveLookbookPreset}
+          onPreviewPreset={handlePreviewLookbookPreset}
+          onEquipPreset={handleEquipLookbookPreset}
+          onDeletePreset={handleDeleteLookbookPreset}
+          onOpenShop={() => {
+            sounds.playNavigate();
+            setCurrentView('shop');
+          }}
+        />
+      )}
 
       {/* ================================================================= */}
       {/* CELEBRATION MODAL 1: EGG HATCHING DAY (500 XP)                    */}

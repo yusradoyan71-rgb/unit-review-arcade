@@ -58,6 +58,26 @@ export type MonsterPattern =
   | 'stripes'     // Gentle tiger stripes
   | 'heart';      // Sweet heart patch on chest
 
+export type MonsterAccessorySlot = 'hat' | 'glasses' | 'clothing' | 'wings' | 'aura' | 'frame';
+
+export const MONSTER_ACCESSORY_SLOTS: MonsterAccessorySlot[] = [
+  'hat',
+  'glasses',
+  'clothing',
+  'wings',
+  'aura',
+  'frame',
+];
+
+export const MAX_LOOKBOOK_PRESETS = 3;
+
+export interface MonsterOutfitPreset {
+  id: string;
+  name: string;
+  accessories: Partial<Record<MonsterAccessorySlot, string | null>>;
+  updatedAt?: string;
+}
+
 export interface MonsterAccessories {
   hat?: string | null;       // e.g. 'hat_party', 'hat_crown', 'hat_wizard', 'hat_monster_crown'
   glasses?: string | null;   // e.g. 'glasses_round', 'glasses_star', 'glasses_pixel'
@@ -66,6 +86,7 @@ export interface MonsterAccessories {
   aura?: string | null;      // e.g. 'aura_legendary'
   frame?: string | null;     // e.g. 'frame_silver_star'
   owned?: string[];          // List of purchased / owned accessory IDs
+  lookbooks?: MonsterOutfitPreset[]; // Saved favorite outfit presets (max 3)
 }
 
 export interface MonsterConfig {

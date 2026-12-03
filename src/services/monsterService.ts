@@ -8,6 +8,8 @@
 
 import {
   DEFAULT_MONSTER_CONFIG,
+  MAX_LOOKBOOK_PRESETS,
+  MONSTER_ACCESSORY_SLOTS,
   type MonsterConfig,
   type MonsterBodyShape,
   type MonsterBodyColor,
@@ -17,6 +19,8 @@ import {
   type MonsterCheekType,
   type MonsterPattern,
   type MonsterAccessories,
+  type MonsterAccessorySlot,
+  type MonsterOutfitPreset,
   FUTURE_SHOP_CATALOG,
 } from '../types/monster.ts';
 import { ApiService } from './apiService.ts';
@@ -242,6 +246,50 @@ export class MonsterService {
 
     const name = String(raw.name || 'Pip').trim().substring(0, 24) || 'Pip';
 
+    const rawAcc = raw.accessories && typeof raw.accessories === 'object' ? raw.accessories : {};
+    const catalogById = new Map(FUTURE_SHOP_CATALOG.map((it) => [it.id, it]));
+    const sanitizedAccessories: MonsterAccessories = { ...rawAcc };
+
+    if (Array.isArray(rawAcc.lookbooks)) {
+      const cleanLookbooks: MonsterOutfitPreset[] = [];
+      const seenIds = new Set<string>();
+      for (let i = 0; i < rawAcc.lookbooks.length && cleanLookbooks.length < MAX_LOOKBOOK_PRESETS; i++) {
+        const entry = rawAcc.lookbooks[i];
+        if (!entry || typeof entry !== 'object') continue;
+        let cleanId = String(entry.id || `look_${i + 1}`)
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]/g, '')
+          .slice(0, 32);
+        if (!cleanId || seenIds.has(cleanId)) {
+          cleanId = `look_${cleanLookbooks.length + 1}`;
+          while (seenIds.has(cleanId)) cleanId += '_x';
+        }
+        seenIds.add(cleanId);
+
+        const cleanName = String(entry.name || '').trim().slice(0, 24) || `Look ${cleanLookbooks.length + 1}`;
+        const accSrc = entry.accessories && typeof entry.accessories === 'object' ? entry.accessories : {};
+        const cleanSlots: Partial<Record<MonsterAccessorySlot, string | null>> = {};
+        for (const slotKey of MONSTER_ACCESSORY_SLOTS) {
+          const val = accSrc[slotKey] ? String(accSrc[slotKey]).trim() : '';
+          const meta = val ? catalogById.get(val) : undefined;
+          if (val && meta && meta.category === slotKey) {
+            cleanSlots[slotKey] = val;
+          }
+        }
+        cleanLookbooks.push({
+          id: cleanId,
+          name: cleanName,
+          accessories: cleanSlots,
+          updatedAt: entry.updatedAt ? String(entry.updatedAt) : undefined,
+        });
+      }
+      if (cleanLookbooks.length > 0) {
+        sanitizedAccessories.lookbooks = cleanLookbooks;
+      } else {
+        delete sanitizedAccessories.lookbooks;
+      }
+    }
+
     return {
       name,
       bodyShape: shape,
@@ -251,7 +299,7 @@ export class MonsterService {
       hornType: horn,
       cheekType: cheeks,
       pattern,
-      accessories: raw.accessories || {},
+      accessories: sanitizedAccessories,
       updatedAt: raw.updatedAt,
     };
   }
@@ -491,6 +539,268 @@ export class MonsterService {
           delete updatedAccessories[slot];
         }
       }
+    }
+    const updatedMonster: MonsterConfig = {
+      ...currentMonster,
+      accessories: updatedAccessories,
+      updatedAt: new Date().toISOString(),
+    };
+    const cached = this.updateCachedMonster(studentNumber, updatedMonster);
+    return { success: true, monster: cached, totalCoins: CoinService.getBalance(studentNumber) };
+  }
+
+  /**
+   * Validates a slot map against currently owned items and catalog category assignments.
+   */
+  private static validateOwnedSlots(
+    slotsInput: Partial<Record<MonsterAccessorySlot, string | null>>,
+    owned: string[],
+    requireNonEmpty = false
+  ): { ok: true; resolved: Partial<Record<MonsterAccessorySlot, string>> } | { ok: false; error: string } {
+    const ownedSet = new Set(owned);
+    const catalogById = new Map(FUTURE_SHOP_CATALOG.map((it) => [it.id, it]));
+    const resolved: Partial<Record<MonsterAccessorySlot, string>> = {};
+
+    for (const slot of MONSTER_ACCESSORY_SLOTS) {
+      const val = slotsInput[slot] ? String(slotsInput[slot]).trim() : '';
+      if (!val) continue;
+      if (!ownedSet.has(val)) {
+        return { ok: false, error: `Cannot use unowned accessory: ${val}` };
+      }
+      const catalogItem = catalogById.get(val);
+      if (!catalogItem || catalogItem.category !== slot) {
+        return { ok: false, error: `Invalid accessory "${val}" for slot ${slot}.` };
+      }
+      resolved[slot] = val;
+    }
+
+    if (requireNonEmpty && Object.keys(resolved).length === 0) {
+      return { ok: false, error: 'Equip or fit at least one owned accessory to save a Lookbook outfit.' };
+    }
+
+    return { ok: true, resolved };
+  }
+
+  /**
+   * Saves or updates a favorite Lookbook outfit preset (max 3 presets, server-validated).
+   */
+  public static async saveLookbookPreset(
+    studentNumber: string,
+    sessionToken: string | undefined,
+    params: {
+      presetId?: string;
+      name: string;
+      slots: Partial<Record<MonsterAccessorySlot, string | null>>;
+    }
+  ): Promise<{ success: boolean; monster: MonsterConfig; presetId?: string; totalCoins?: number; error?: string }> {
+    const currentMonster = this.getMonster(studentNumber);
+    const owned = currentMonster.accessories?.owned || [];
+    const cleanName = String(params.name || '').trim().slice(0, 24);
+    if (!cleanName) {
+      return { success: false, monster: currentMonster, error: 'Please enter a name for your Lookbook preset.' };
+    }
+
+    const validation = this.validateOwnedSlots(params.slots || {}, owned, true);
+    if (!validation.ok) {
+      return { success: false, monster: currentMonster, error: validation.error };
+    }
+
+    const existingLookbooks = [...(currentMonster.accessories?.lookbooks || [])];
+    const requestedId = params.presetId?.trim();
+    const existingIdx = requestedId ? existingLookbooks.findIndex((p) => p.id === requestedId) : -1;
+    if (existingIdx === -1 && existingLookbooks.length >= MAX_LOOKBOOK_PRESETS) {
+      return {
+        success: false,
+        monster: currentMonster,
+        error: `You can save up to ${MAX_LOOKBOOK_PRESETS} Lookbook outfits. Update or delete one first.`,
+      };
+    }
+
+    if (sessionToken) {
+      try {
+        const response = await ApiService.manageLookbook(sessionToken, {
+          mode: 'save',
+          presetId: requestedId,
+          name: cleanName,
+          slots: validation.resolved,
+        });
+        if (response && response.success && response.monster) {
+          const updated = this.updateCachedMonster(studentNumber, response.monster);
+          if (typeof response.totalCoins === 'number') {
+            CoinService.setBalance(studentNumber, response.totalCoins);
+          }
+          return {
+            success: true,
+            monster: updated,
+            presetId: response.presetId,
+            totalCoins: response.totalCoins,
+          };
+        }
+        return {
+          success: false,
+          monster: currentMonster,
+          error: response?.error || 'Could not save Lookbook preset on server.',
+        };
+      } catch (err) {
+        return {
+          success: false,
+          monster: currentMonster,
+          error: err instanceof Error ? err.message : 'Network error saving Lookbook preset.',
+        };
+      }
+    }
+
+    // Offline / guest fallback
+    let finalId = requestedId || '';
+    if (!finalId) {
+      const used = new Set(existingLookbooks.map((l) => l.id));
+      for (let i = 1; i <= MAX_LOOKBOOK_PRESETS; i++) {
+        if (!used.has(`look_${i}`)) {
+          finalId = `look_${i}`;
+          break;
+        }
+      }
+      if (!finalId) finalId = `look_${Date.now()}`;
+    }
+
+    const preset: MonsterOutfitPreset = {
+      id: finalId,
+      name: cleanName,
+      accessories: validation.resolved,
+      updatedAt: new Date().toISOString(),
+    };
+    if (existingIdx >= 0) {
+      existingLookbooks[existingIdx] = preset;
+    } else {
+      existingLookbooks.push(preset);
+    }
+
+    const updatedMonster: MonsterConfig = {
+      ...currentMonster,
+      accessories: {
+        ...currentMonster.accessories,
+        lookbooks: existingLookbooks,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    const cached = this.updateCachedMonster(studentNumber, updatedMonster);
+    return { success: true, monster: cached, presetId: finalId, totalCoins: CoinService.getBalance(studentNumber) };
+  }
+
+  /**
+   * Equips a saved Lookbook outfit preset after verifying every slot is owned.
+   */
+  public static async equipLookbookPreset(
+    studentNumber: string,
+    sessionToken: string | undefined,
+    presetId: string
+  ): Promise<{ success: boolean; monster: MonsterConfig; totalCoins?: number; error?: string }> {
+    const currentMonster = this.getMonster(studentNumber);
+    const owned = currentMonster.accessories?.owned || [];
+    const preset = (currentMonster.accessories?.lookbooks || []).find((p) => p.id === presetId);
+
+    if (!preset) {
+      return { success: false, monster: currentMonster, error: 'Lookbook preset not found.' };
+    }
+
+    const validation = this.validateOwnedSlots(preset.accessories || {}, owned, true);
+    if (!validation.ok) {
+      return { success: false, monster: currentMonster, error: validation.error };
+    }
+
+    if (sessionToken) {
+      try {
+        const response = await ApiService.manageLookbook(sessionToken, {
+          mode: 'equip',
+          presetId,
+        });
+        if (response && response.success && response.monster) {
+          const updated = this.updateCachedMonster(studentNumber, response.monster);
+          if (typeof response.totalCoins === 'number') {
+            CoinService.setBalance(studentNumber, response.totalCoins);
+          }
+          return { success: true, monster: updated, totalCoins: response.totalCoins };
+        }
+        return {
+          success: false,
+          monster: currentMonster,
+          error: response?.error || 'Could not equip Lookbook preset on server.',
+        };
+      } catch (err) {
+        return {
+          success: false,
+          monster: currentMonster,
+          error: err instanceof Error ? err.message : 'Network error equipping Lookbook preset.',
+        };
+      }
+    }
+
+    // Offline / guest fallback
+    const updatedAccessories: MonsterAccessories = { ...currentMonster.accessories };
+    for (const slot of MONSTER_ACCESSORY_SLOTS) {
+      const nextVal = validation.resolved[slot];
+      if (nextVal) {
+        updatedAccessories[slot] = nextVal;
+      } else {
+        delete updatedAccessories[slot];
+      }
+    }
+    const updatedMonster: MonsterConfig = {
+      ...currentMonster,
+      accessories: updatedAccessories,
+      updatedAt: new Date().toISOString(),
+    };
+    const cached = this.updateCachedMonster(studentNumber, updatedMonster);
+    return { success: true, monster: cached, totalCoins: CoinService.getBalance(studentNumber) };
+  }
+
+  /**
+   * Deletes one of the student's saved Lookbook presets.
+   */
+  public static async deleteLookbookPreset(
+    studentNumber: string,
+    sessionToken: string | undefined,
+    presetId: string
+  ): Promise<{ success: boolean; monster: MonsterConfig; totalCoins?: number; error?: string }> {
+    const currentMonster = this.getMonster(studentNumber);
+    const existing = currentMonster.accessories?.lookbooks || [];
+    if (!existing.some((p) => p.id === presetId)) {
+      return { success: false, monster: currentMonster, error: 'Lookbook preset not found.' };
+    }
+
+    if (sessionToken) {
+      try {
+        const response = await ApiService.manageLookbook(sessionToken, {
+          mode: 'delete',
+          presetId,
+        });
+        if (response && response.success && response.monster) {
+          const updated = this.updateCachedMonster(studentNumber, response.monster);
+          if (typeof response.totalCoins === 'number') {
+            CoinService.setBalance(studentNumber, response.totalCoins);
+          }
+          return { success: true, monster: updated, totalCoins: response.totalCoins };
+        }
+        return {
+          success: false,
+          monster: currentMonster,
+          error: response?.error || 'Could not delete Lookbook preset on server.',
+        };
+      } catch (err) {
+        return {
+          success: false,
+          monster: currentMonster,
+          error: err instanceof Error ? err.message : 'Network error deleting Lookbook preset.',
+        };
+      }
+    }
+
+    const nextLookbooks = existing.filter((p) => p.id !== presetId);
+    const updatedAccessories: MonsterAccessories = { ...currentMonster.accessories };
+    if (nextLookbooks.length > 0) {
+      updatedAccessories.lookbooks = nextLookbooks;
+    } else {
+      delete updatedAccessories.lookbooks;
     }
     const updatedMonster: MonsterConfig = {
       ...currentMonster,

@@ -519,6 +519,9 @@ function doPost(e) {
       case "student_equip_accessory":
         return handleStudentEquipAccessory(ss, payload);
 
+      case "student_manage_lookbook":
+        return handleStudentManageLookbook(ss, payload);
+
       case "student_record_games_zone_coins":
         return handleStudentRecordGamesZoneCoins(ss, payload);
 
@@ -11239,6 +11242,12 @@ function sanitizeMonsterConfig(input) {
         return item.length > 0;
       });
     }
+    if (Array.isArray(input.accessories.lookbooks)) {
+      var cleanLookbooks = sanitizeLookbookPresets(input.accessories.lookbooks);
+      if (cleanLookbooks.length > 0) {
+        accessories.lookbooks = cleanLookbooks;
+      }
+    }
   }
 
   return {
@@ -11615,6 +11624,129 @@ var MONSTER_SHOP_CATALOG = {
   "frame_royal_baroque": { price: 820, category: "frame", rarity: "legendary" }
 };
 
+var MAX_LOOKBOOK_PRESETS = 3;
+var MONSTER_ACCESSORY_SLOTS = ["hat", "glasses", "clothing", "wings", "aura", "frame"];
+var MONSTER_CLASSROOM_REWARD_CATALOG = {
+  "frame_silver_star": { category: "frame", rarity: "rare", requiredPoints: 25 },
+  "hat_monster_crown": { category: "hat", rarity: "epic", requiredPoints: 50 },
+  "wings_magic": { category: "wings", rarity: "epic", requiredPoints: 100 },
+  "aura_legendary": { category: "aura", rarity: "legendary", requiredPoints: 250 }
+};
+
+/**
+ * Resolves metadata for any valid Monster accessory (59 shop items + 4 classroom rewards).
+ */
+function getMonsterCatalogEntry(itemId) {
+  if (!itemId) return null;
+  return MONSTER_SHOP_CATALOG[itemId] || MONSTER_CLASSROOM_REWARD_CATALOG[itemId] || null;
+}
+
+/**
+ * Sanitizes saved Lookbook outfit presets (capped at MAX_LOOKBOOK_PRESETS = 3).
+ */
+function sanitizeLookbookPresets(rawLookbooks) {
+  if (!Array.isArray(rawLookbooks)) return [];
+  var out = [];
+  var seenIds = {};
+  for (var i = 0; i < rawLookbooks.length && out.length < MAX_LOOKBOOK_PRESETS; i++) {
+    var entry = rawLookbooks[i];
+    if (!entry || typeof entry !== "object") continue;
+
+    var rawId = String(entry.id || ("look_" + (i + 1))).trim().replace(/[^a-zA-Z0-9_-]/g, "").substring(0, 32);
+    if (!rawId || seenIds[rawId]) {
+      rawId = "look_" + (out.length + 1);
+      while (seenIds[rawId]) rawId += "_x";
+    }
+    seenIds[rawId] = true;
+
+    var cleanName = String(entry.name || "").trim().substring(0, 24);
+    if (!cleanName) cleanName = "Look " + (out.length + 1);
+
+    var accSrc = (entry.accessories && typeof entry.accessories === "object") ? entry.accessories : {};
+    var cleanAcc = {};
+    for (var s = 0; s < MONSTER_ACCESSORY_SLOTS.length; s++) {
+      var slotKey = MONSTER_ACCESSORY_SLOTS[s];
+      var val = accSrc[slotKey] ? String(accSrc[slotKey]).trim() : "";
+      if (val && getMonsterCatalogEntry(val)) {
+        cleanAcc[slotKey] = val;
+      }
+    }
+
+    out.push({
+      id: rawId,
+      name: cleanName,
+      accessories: cleanAcc,
+      updatedAt: entry.updatedAt ? String(entry.updatedAt) : new Date().toISOString()
+    });
+  }
+  return out;
+}
+
+/**
+ * Validates that every accessory in a slot map is both a known catalog accessory
+ * matching its slot category AND currently owned by the student.
+ */
+function validateOwnedAccessorySlots(slotsInput, ownedList, options) {
+  var opts = options || {};
+  var owned = Array.isArray(ownedList) ? ownedList : [];
+  if (!slotsInput || typeof slotsInput !== "object" || Array.isArray(slotsInput)) {
+    return { ok: false, code: "BAD_REQUEST", error: "Missing accessory slots map." };
+  }
+
+  var resolved = {};
+  var presentUpdates = {};
+  var nonEmptyCount = 0;
+
+  for (var i = 0; i < MONSTER_ACCESSORY_SLOTS.length; i++) {
+    var slotName = MONSTER_ACCESSORY_SLOTS[i];
+    if (!Object.prototype.hasOwnProperty.call(slotsInput, slotName)) continue;
+
+    var rawVal = slotsInput[slotName];
+    var nextId = rawVal ? String(rawVal).trim() : null;
+    if (nextId) {
+      if (owned.indexOf(nextId) === -1) {
+        return {
+          ok: false,
+          code: "NOT_OWNED",
+          error: "Cannot equip unowned accessory: " + nextId,
+          unownedItemId: nextId,
+          unownedSlot: slotName
+        };
+      }
+      var entry = getMonsterCatalogEntry(nextId);
+      if (!entry) {
+        return {
+          ok: false,
+          code: "BAD_REQUEST",
+          error: "Unknown accessory item: " + nextId
+        };
+      }
+      if (entry.category && entry.category !== slotName) {
+        return {
+          ok: false,
+          code: "BAD_REQUEST",
+          error: "Accessory " + nextId + " does not belong to slot " + slotName
+        };
+      }
+      resolved[slotName] = nextId;
+      presentUpdates[slotName] = nextId;
+      nonEmptyCount++;
+    } else {
+      presentUpdates[slotName] = null;
+    }
+  }
+
+  if (opts.requireNonEmpty && nonEmptyCount === 0) {
+    return {
+      ok: false,
+      code: "BAD_REQUEST",
+      error: "Select at least one owned accessory for your Lookbook outfit."
+    };
+  }
+
+  return { ok: true, resolved: resolved, updates: presentUpdates, nonEmptyCount: nonEmptyCount };
+}
+
 /**
  * ACTION: student_save_monster
  * Validates and saves student monster design.
@@ -11632,21 +11764,29 @@ function handleStudentSaveMonster(ss, payload) {
 
   var currentConfig = getStudentMonsterConfig(ss, auth.studentNumber);
 
-  // Authoritative server preservation: never allow student_save_monster to overwrite owned inventory
+  // Authoritative server preservation: never allow student_save_monster to overwrite owned inventory or lookbooks
   if (!monster.accessories || typeof monster.accessories !== "object") {
     monster.accessories = {};
   }
   var authoritativeOwned = (currentConfig && currentConfig.accessories && Array.isArray(currentConfig.accessories.owned))
     ? currentConfig.accessories.owned.slice()
     : [];
+  var authoritativeLookbooks = (currentConfig && currentConfig.accessories && Array.isArray(currentConfig.accessories.lookbooks))
+    ? sanitizeLookbookPresets(currentConfig.accessories.lookbooks)
+    : [];
   monster.accessories.owned = authoritativeOwned;
+  if (authoritativeLookbooks.length > 0) {
+    monster.accessories.lookbooks = authoritativeLookbooks;
+  } else {
+    delete monster.accessories.lookbooks;
+  }
 
-  var validSlotsForSave = ["hat", "glasses", "clothing", "wings", "aura", "frame"];
-  for (var vs = 0; vs < validSlotsForSave.length; vs++) {
-    var sKey = validSlotsForSave[vs];
+  for (var vs = 0; vs < MONSTER_ACCESSORY_SLOTS.length; vs++) {
+    var sKey = MONSTER_ACCESSORY_SLOTS[vs];
     if (monster.accessories[sKey]) {
       var eqId = String(monster.accessories[sKey]).trim();
-      if (authoritativeOwned.indexOf(eqId) === -1) {
+      var eqEntry = getMonsterCatalogEntry(eqId);
+      if (authoritativeOwned.indexOf(eqId) === -1 || !eqEntry || eqEntry.category !== sKey) {
         delete monster.accessories[sKey];
       }
     }
@@ -11748,46 +11888,26 @@ function handleStudentEquipAccessory(ss, payload) {
     return createJsonResponse({ success: false, error: auth.error, code: "UNAUTHORIZED" });
   }
 
-  var validSlots = ["hat", "glasses", "clothing", "wings", "aura", "frame"];
   var currentMonster = getStudentMonsterConfig(ss, auth.studentNumber);
   var accessories = currentMonster.accessories || {};
   var owned = Array.isArray(accessories.owned) ? accessories.owned : [];
 
   // Batch look equip mode (for "Equip Previewed Look" atomic multi-slot outfit application)
   if (payload.slots && typeof payload.slots === "object" && !Array.isArray(payload.slots)) {
-    var pendingUpdates = {};
-    for (var sIdx = 0; sIdx < validSlots.length; sIdx++) {
-      var sName = validSlots[sIdx];
-      if (!Object.prototype.hasOwnProperty.call(payload.slots, sName)) continue;
-      var rawVal = payload.slots[sName];
-      var nextId = rawVal ? String(rawVal).trim() : null;
-      if (nextId) {
-        if (owned.indexOf(nextId) === -1) {
-          return createJsonResponse({
-            success: false,
-            error: "Cannot equip unowned accessory: " + nextId,
-            code: "NOT_OWNED",
-            unownedItemId: nextId,
-            unownedSlot: sName
-          });
-        }
-        var catEntry = MONSTER_SHOP_CATALOG[nextId];
-        if (catEntry && catEntry.category && catEntry.category !== sName) {
-          return createJsonResponse({
-            success: false,
-            error: "Accessory " + nextId + " does not belong to slot " + sName,
-            code: "BAD_REQUEST"
-          });
-        }
-        pendingUpdates[sName] = nextId;
-      } else {
-        pendingUpdates[sName] = null;
-      }
+    var validation = validateOwnedAccessorySlots(payload.slots, owned);
+    if (!validation.ok) {
+      return createJsonResponse({
+        success: false,
+        error: validation.error,
+        code: validation.code,
+        unownedItemId: validation.unownedItemId,
+        unownedSlot: validation.unownedSlot
+      });
     }
 
-    for (var uKey in pendingUpdates) {
-      if (pendingUpdates[uKey]) {
-        accessories[uKey] = pendingUpdates[uKey];
+    for (var uKey in validation.updates) {
+      if (validation.updates[uKey]) {
+        accessories[uKey] = validation.updates[uKey];
       } else {
         delete accessories[uKey];
       }
@@ -11805,7 +11925,7 @@ function handleStudentEquipAccessory(ss, payload) {
 
   // Single-slot equip / unequip mode
   var slot = String(payload.slot || "").trim().toLowerCase();
-  if (validSlots.indexOf(slot) === -1) {
+  if (MONSTER_ACCESSORY_SLOTS.indexOf(slot) === -1) {
     return createJsonResponse({
       success: false,
       error: "Invalid accessory slot: " + slot,
@@ -11822,6 +11942,14 @@ function handleStudentEquipAccessory(ss, payload) {
         code: "NOT_OWNED"
       });
     }
+    var itemMeta = getMonsterCatalogEntry(itemId);
+    if (itemMeta && itemMeta.category && itemMeta.category !== slot) {
+      return createJsonResponse({
+        success: false,
+        error: "Accessory " + itemId + " does not belong to slot " + slot,
+        code: "BAD_REQUEST"
+      });
+    }
     accessories[slot] = itemId;
   } else {
     delete accessories[slot];
@@ -11834,6 +11962,184 @@ function handleStudentEquipAccessory(ss, payload) {
     success: true,
     monster: updatedMonster,
     totalCoins: getStudentCoinBalance(ss, auth.studentNumber)
+  });
+}
+
+/**
+ * ACTION: student_manage_lookbook (Monster World Phase 3)
+ * Server-authoritative Lookbook preset manager: saves, equips, or deletes up to 3 favorite
+ * accessory outfits per student while strictly enforcing item ownership on every save & equip.
+ */
+function handleStudentManageLookbook(ss, payload) {
+  var auth = validateSessionAndGetStudent(ss, payload.sessionToken);
+  if (!auth.success) {
+    return createJsonResponse({ success: false, error: auth.error, code: "UNAUTHORIZED" });
+  }
+
+  var mode = String(payload.mode || "").trim().toLowerCase();
+  if (mode !== "save" && mode !== "equip" && mode !== "delete") {
+    return createJsonResponse({
+      success: false,
+      error: "Invalid lookbook mode. Expected save, equip, or delete.",
+      code: "BAD_REQUEST"
+    });
+  }
+
+  var currentMonster = getStudentMonsterConfig(ss, auth.studentNumber);
+  var accessories = currentMonster.accessories || {};
+  var owned = Array.isArray(accessories.owned) ? accessories.owned.slice() : [];
+  var lookbooks = Array.isArray(accessories.lookbooks) ? sanitizeLookbookPresets(accessories.lookbooks) : [];
+  var totalCoins = getStudentCoinBalance(ss, auth.studentNumber);
+
+  if (mode === "save") {
+    var presetName = String(payload.name || "").trim().substring(0, 24);
+    if (!presetName) {
+      return createJsonResponse({
+        success: false,
+        error: "Please enter a Lookbook outfit name (1-24 characters).",
+        code: "BAD_REQUEST"
+      });
+    }
+
+    var candidateSlots = (payload.slots && typeof payload.slots === "object" && !Array.isArray(payload.slots))
+      ? payload.slots
+      : accessories;
+    var saveValidation = validateOwnedAccessorySlots(candidateSlots, owned, { requireNonEmpty: true });
+    if (!saveValidation.ok) {
+      return createJsonResponse({
+        success: false,
+        error: saveValidation.error,
+        code: saveValidation.code,
+        unownedItemId: saveValidation.unownedItemId,
+        unownedSlot: saveValidation.unownedSlot
+      });
+    }
+
+    var requestedId = payload.presetId
+      ? String(payload.presetId).trim().replace(/[^a-zA-Z0-9_-]/g, "").substring(0, 32)
+      : "";
+    var existingIdx = -1;
+    if (requestedId) {
+      for (var li = 0; li < lookbooks.length; li++) {
+        if (lookbooks[li].id === requestedId) {
+          existingIdx = li;
+          break;
+        }
+      }
+    }
+
+    if (existingIdx === -1 && lookbooks.length >= MAX_LOOKBOOK_PRESETS) {
+      return createJsonResponse({
+        success: false,
+        error: "You can save up to " + MAX_LOOKBOOK_PRESETS + " Lookbook presets. Update or delete one first.",
+        code: "LIMIT_REACHED"
+      });
+    }
+
+    var finalPresetId = requestedId;
+    if (!finalPresetId) {
+      var usedMap = {};
+      for (var ui = 0; ui < lookbooks.length; ui++) usedMap[lookbooks[ui].id] = true;
+      for (var slotNum = 1; slotNum <= MAX_LOOKBOOK_PRESETS; slotNum++) {
+        if (!usedMap["look_" + slotNum]) {
+          finalPresetId = "look_" + slotNum;
+          break;
+        }
+      }
+      if (!finalPresetId) finalPresetId = "look_" + new Date().getTime();
+    }
+
+    var nextPreset = {
+      id: finalPresetId,
+      name: presetName,
+      accessories: saveValidation.resolved,
+      updatedAt: new Date().toISOString()
+    };
+
+    if (existingIdx !== -1) {
+      lookbooks[existingIdx] = nextPreset;
+    } else {
+      lookbooks.push(nextPreset);
+    }
+
+    accessories.lookbooks = lookbooks;
+    currentMonster.accessories = accessories;
+    var savedMonster = saveStudentMonsterConfig(ss, auth.studentNumber, auth.class, currentMonster);
+
+    return createJsonResponse({
+      success: true,
+      monster: savedMonster,
+      lookbooks: savedMonster.accessories.lookbooks || [],
+      presetId: finalPresetId,
+      totalCoins: totalCoins
+    });
+  }
+
+  var targetId = String(payload.presetId || "").trim();
+  var targetIdx = -1;
+  for (var ti = 0; ti < lookbooks.length; ti++) {
+    if (lookbooks[ti].id === targetId) {
+      targetIdx = ti;
+      break;
+    }
+  }
+  if (targetIdx === -1) {
+    return createJsonResponse({
+      success: false,
+      error: "Lookbook preset not found.",
+      code: "NOT_FOUND"
+    });
+  }
+
+  if (mode === "delete") {
+    lookbooks.splice(targetIdx, 1);
+    if (lookbooks.length > 0) {
+      accessories.lookbooks = lookbooks;
+    } else {
+      delete accessories.lookbooks;
+    }
+    currentMonster.accessories = accessories;
+    var deletedMonster = saveStudentMonsterConfig(ss, auth.studentNumber, auth.class, currentMonster);
+
+    return createJsonResponse({
+      success: true,
+      monster: deletedMonster,
+      lookbooks: deletedMonster.accessories.lookbooks || [],
+      totalCoins: totalCoins
+    });
+  }
+
+  // mode === "equip": Re-validate every stored accessory against current authoritative ownership
+  var presetToEquip = lookbooks[targetIdx];
+  var equipValidation = validateOwnedAccessorySlots(presetToEquip.accessories, owned, { requireNonEmpty: true });
+  if (!equipValidation.ok) {
+    return createJsonResponse({
+      success: false,
+      error: equipValidation.error,
+      code: equipValidation.code,
+      unownedItemId: equipValidation.unownedItemId,
+      unownedSlot: equipValidation.unownedSlot
+    });
+  }
+
+  for (var es = 0; es < MONSTER_ACCESSORY_SLOTS.length; es++) {
+    var slotKeyEquip = MONSTER_ACCESSORY_SLOTS[es];
+    if (equipValidation.resolved[slotKeyEquip]) {
+      accessories[slotKeyEquip] = equipValidation.resolved[slotKeyEquip];
+    } else {
+      delete accessories[slotKeyEquip];
+    }
+  }
+
+  currentMonster.accessories = accessories;
+  var equippedMonster = saveStudentMonsterConfig(ss, auth.studentNumber, auth.class, currentMonster);
+
+  return createJsonResponse({
+    success: true,
+    monster: equippedMonster,
+    lookbooks: equippedMonster.accessories.lookbooks || [],
+    equippedPresetId: targetId,
+    totalCoins: totalCoins
   });
 }
 
