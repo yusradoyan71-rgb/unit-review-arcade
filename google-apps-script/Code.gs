@@ -8398,11 +8398,13 @@ function handleStudentGetLeaderboard(ss, payload) {
     return createJsonResponse({ success: false, error: auth.error, code: "UNAUTHORIZED" });
   }
 
-  var targetClass = String(payload.classId || auth.class || "").trim().toUpperCase();
-  var validClasses = ["7A", "7B", "8A", "8B"];
-  if (validClasses.indexOf(targetClass) === -1) {
-    targetClass = auth.class || "8A";
+  var authClassUpper = String(auth.className || auth.class || "").trim().toUpperCase();
+  var targetClass = String(payload.classId || authClassUpper || "").trim().toUpperCase();
+  var allowedGradeClasses = auth.grade === "grade-7" ? ["7A", "7B"] : (auth.grade === "grade-8" ? ["8A", "8B"] : ["7A", "7B", "8A", "8B"]);
+  if (allowedGradeClasses.indexOf(targetClass) === -1) {
+    targetClass = String(authClassUpper || allowedGradeClasses[0] || "8A").trim().toUpperCase();
   }
+  var includeClassAvatars = Boolean(authClassUpper && targetClass === authClassUpper);
 
   var fairXpActive = isFairXpSeasonActive(ss);
   var seasonCfg = getFairXpSeasonConfig(ss);
@@ -8649,6 +8651,44 @@ function handleStudentGetLeaderboard(ss, payload) {
     }
   });
 
+  // Privacy-minimized companion appearances for active students in the requester's same class
+  var leaderboardMonstersByStudent = {};
+  if (includeClassAvatars) {
+    var lbMonsterSheet = getSheetRobust(ss, CONFIG.SHEET_NAMES.MONSTERS);
+    if (lbMonsterSheet && lbMonsterSheet.getLastRow() > 1) {
+      var lbMData = lbMonsterSheet.getDataRange().getValues();
+      var lbMColMap = getSheetColumnMap(lbMonsterSheet, CONFIG.MONSTER_HEADERS);
+      var lbMsCol = lbMColMap["student_number"] - 1;
+      var lbShapeCol = lbMColMap["body_shape"] - 1;
+      var lbColorCol = lbMColMap["body_color"] - 1;
+      var lbEyeCol = lbMColMap["eye_type"] - 1;
+      var lbMouthCol = lbMColMap["mouth_type"] - 1;
+      var lbHornCol = lbMColMap["horn_type"] - 1;
+      var lbCheekCol = lbMColMap["cheek_type"] - 1;
+      var lbPatCol = lbMColMap["pattern"] - 1;
+      var lbAccCol = lbMColMap["accessories_json"] - 1;
+
+      for (var lmIdx = lbMData.length - 1; lmIdx >= 1; lmIdx--) {
+        var lmRow = lbMData[lmIdx];
+        var lmNum = String(lmRow[lbMsCol] || "").trim();
+        if (!lmNum || !studentMetrics[lmNum] || leaderboardMonstersByStudent[lmNum]) continue;
+
+        var lmAcc = {};
+        try { lmAcc = JSON.parse(String(lmRow[lbAccCol] || "{}")); } catch (e) {}
+        leaderboardMonstersByStudent[lmNum] = sanitizeLeaderboardMonsterAppearance({
+          bodyShape: lmRow[lbShapeCol],
+          bodyColor: lmRow[lbColorCol],
+          eyeType: lmRow[lbEyeCol],
+          mouthType: lmRow[lbMouthCol],
+          hornType: lmRow[lbHornCol],
+          cheekType: lmRow[lbCheekCol],
+          pattern: lmRow[lbPatCol],
+          accessories: lmAcc
+        });
+      }
+    }
+  }
+
   var sanitizedEntries = [];
   var currentRank = null;
 
@@ -8659,7 +8699,7 @@ function handleStudentGetLeaderboard(ss, payload) {
       currentRank = rankNum;
     }
 
-    sanitizedEntries.push({
+    var entryOut = {
       rank: rankNum,
       displayName: item.displayName,
       class: item.class,
@@ -8672,7 +8712,13 @@ function handleStudentGetLeaderboard(ss, payload) {
       questionsMastered: item.questionsMastered,
       activitiesCompleted: item.activitiesCompleted,
       isCurrentStudent: item.isCurrentStudent
-    });
+    };
+
+    if (includeClassAvatars) {
+      entryOut.monster = leaderboardMonstersByStudent[item.studentNumber] || sanitizeLeaderboardMonsterAppearance(DEFAULT_MONSTER_DATA);
+    }
+
+    sanitizedEntries.push(entryOut);
   }
 
   return createJsonResponse({
@@ -11261,6 +11307,39 @@ function sanitizeMonsterConfig(input) {
     pattern: pattern,
     accessories: accessories,
     updatedAt: input.updatedAt || new Date().toISOString()
+  };
+}
+
+/**
+ * Extracts only the minimum visual monster appearance fields safe for Class Leaderboard thumbnails.
+ * Deliberately excludes companion name, owned inventory, lookbooks, and timestamps.
+ */
+function sanitizeLeaderboardMonsterAppearance(input) {
+  var safe = sanitizeMonsterConfig(input);
+  var srcAcc = (safe && safe.accessories && typeof safe.accessories === "object") ? safe.accessories : {};
+  var ownedList = Array.isArray(srcAcc.owned) ? srcAcc.owned : [];
+  var wornAcc = {};
+
+  for (var i = 0; i < MONSTER_ACCESSORY_SLOTS.length; i++) {
+    var slot = MONSTER_ACCESSORY_SLOTS[i];
+    var eqId = srcAcc[slot] ? String(srcAcc[slot]).trim() : "";
+    if (!eqId) continue;
+    var catEntry = getMonsterCatalogEntry(eqId);
+    if (!catEntry || catEntry.category !== slot) continue;
+    // If an explicit owned list exists, ensure the slot item is in it
+    if (ownedList.length > 0 && ownedList.indexOf(eqId) === -1) continue;
+    wornAcc[slot] = eqId;
+  }
+
+  return {
+    bodyShape: safe.bodyShape,
+    bodyColor: safe.bodyColor,
+    eyeType: safe.eyeType,
+    mouthType: safe.mouthType,
+    hornType: safe.hornType,
+    cheekType: safe.cheekType,
+    pattern: safe.pattern,
+    accessories: wornAcc
   };
 }
 

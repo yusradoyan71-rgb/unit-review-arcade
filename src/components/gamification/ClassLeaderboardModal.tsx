@@ -12,6 +12,8 @@ import { motion } from 'framer-motion';
 import { useGamification } from '../../context/GamificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { sounds } from '../../services/soundEffects';
+import { MonsterAvatar } from '../monster/MonsterAvatar';
+import { DEFAULT_MONSTER_CONFIG, getMonsterMilestoneInfo } from '../../types/monster';
 import type { StudentClass } from '../../types/auth';
 import {
   X,
@@ -117,11 +119,10 @@ export const ClassLeaderboardModal: React.FC = () => {
                   sounds.playTap();
                   selectLeaderboardClass(cls);
                 }}
-                className={`flex-1 min-w-[70px] py-2.5 rounded-xl text-xs sm:text-sm font-bold font-mono transition-all flex items-center justify-center gap-1.5 ${
-                  isSelected
+                className={`flex-1 min-w-[70px] py-2.5 rounded-xl text-xs sm:text-sm font-bold font-mono transition-all flex items-center justify-center gap-1.5 ${isSelected
                     ? 'btn-game-amber text-slate-900 font-black shadow-md'
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold border border-slate-200'
-                }`}
+                  }`}
               >
                 <span>Class {cls}</span>
               </button>
@@ -152,50 +153,78 @@ export const ClassLeaderboardModal: React.FC = () => {
               const isSecond = entry.rank === 2;
               const isThird = entry.rank === 3;
               const isCurrent = entry.isCurrentStudent;
+              const entryMilestone = getMonsterMilestoneInfo(entry.totalXp);
 
               return (
                 <div
                   key={`${entry.rank}-${entry.displayName}`}
-                  className={`p-3.5 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 ${
-                    isCurrent
+                  className={`p-3 sm:p-3.5 rounded-2xl border-2 transition-all flex items-center justify-between gap-2.5 sm:gap-3 ${isCurrent
                       ? 'bg-cyan-50/80 border-cyan-400 shadow-sm ring-2 ring-cyan-200'
                       : isFirst
-                      ? 'bg-amber-50/80 border-amber-300 shadow-sm'
-                      : isSecond
-                      ? 'bg-slate-50 border-slate-200 shadow-sm'
-                      : isThird
-                      ? 'bg-orange-50/60 border-orange-200 shadow-sm'
-                      : 'bg-white border-slate-200 hover:bg-slate-50/80'
-                  }`}
+                        ? 'bg-amber-50/80 border-amber-300 shadow-sm'
+                        : isSecond
+                          ? 'bg-slate-50 border-slate-200 shadow-sm'
+                          : isThird
+                            ? 'bg-orange-50/60 border-orange-200 shadow-sm'
+                            : 'bg-white border-slate-200 hover:bg-slate-50/80'
+                    }`}
                 >
-                  {/* Rank & Identity */}
-                  <div className="flex items-center gap-3 min-w-0">
+                  {/* Rank, Companion Thumbnail & Identity */}
+                  <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                     {/* Rank Badge */}
                     <div
-                      className={`w-10 h-10 rounded-2xl flex items-center justify-center font-mono font-black text-sm shrink-0 ${
-                        isFirst
+                      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-2xl flex items-center justify-center font-mono font-black text-xs sm:text-sm shrink-0 ${isFirst
                           ? 'bg-gradient-to-tr from-amber-400 to-yellow-300 text-slate-900 shadow-md shadow-amber-400/30'
                           : isSecond
-                          ? 'bg-gradient-to-tr from-slate-200 to-slate-100 text-slate-700 border border-slate-300 shadow-sm'
-                          : isThird
-                          ? 'bg-gradient-to-tr from-amber-700 to-amber-600 text-amber-100 shadow-sm'
-                          : 'bg-slate-100 border border-slate-200 text-slate-500'
-                      }`}
+                            ? 'bg-gradient-to-tr from-slate-200 to-slate-100 text-slate-700 border border-slate-300 shadow-sm'
+                            : isThird
+                              ? 'bg-gradient-to-tr from-amber-700 to-amber-600 text-amber-100 shadow-sm'
+                              : 'bg-slate-100 border border-slate-200 text-slate-500'
+                        }`}
                     >
                       {isFirst ? (
-                        <Crown className="w-5 h-5" />
+                        <Crown className="w-4 h-4 sm:w-5 sm:h-5" />
                       ) : (
                         `#${entry.rank}`
                       )}
                     </div>
 
+                    {/* Compact Sanitized Classmate Monster Thumbnail (Same Class Active Students Only) */}
+                    {entry.monster && (
+                      <div
+                        className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 overflow-visible ${isCurrent
+                            ? 'bg-gradient-to-tr from-cyan-100/80 to-sky-50 border-cyan-300'
+                            : 'bg-gradient-to-tr from-sky-50 via-purple-50/70 to-amber-50 border-slate-200'
+                          }`}
+                      >
+                        <MonsterAvatar
+                          config={{
+                            ...DEFAULT_MONSTER_CONFIG,
+                            name: entry.displayName,
+                            bodyShape: entry.monster.bodyShape,
+                            bodyColor: entry.monster.bodyColor,
+                            eyeType: entry.monster.eyeType,
+                            mouthType: entry.monster.mouthType,
+                            hornType: entry.monster.hornType,
+                            cheekType: entry.monster.cheekType,
+                            pattern: entry.monster.pattern,
+                            accessories: entry.monster.accessories || {},
+                          }}
+                          size={38}
+                          stage={entryMilestone.stage}
+                          evolutionTier={entryMilestone.evolutionTier}
+                          equippedAccessories={entry.monster.accessories}
+                          frame={entry.monster.accessories?.frame}
+                        />
+                      </div>
+                    )}
+
                     {/* Name & Level */}
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`font-bold text-sm truncate ${
-                            isCurrent ? 'text-cyan-950 font-black' : 'text-slate-900'
-                          }`}
+                          className={`font-bold text-sm truncate ${isCurrent ? 'text-cyan-950 font-black' : 'text-slate-900'
+                            }`}
                         >
                           {entry.displayName}
                         </span>
@@ -212,8 +241,8 @@ export const ClassLeaderboardModal: React.FC = () => {
                         <span className="text-[11px] font-medium truncate">{entry.levelTitle}</span>
                         <span className="text-[10px] text-slate-400 hidden sm:inline">
                           • {leaderboard?.fairXpActive && typeof entry.questionsMastered === 'number'
-                              ? `${entry.questionsMastered} mastered`
-                              : `${entry.activitiesCompleted} completed`}
+                            ? `${entry.questionsMastered} mastered`
+                            : `${entry.activitiesCompleted} completed`}
                         </span>
                       </div>
                     </div>

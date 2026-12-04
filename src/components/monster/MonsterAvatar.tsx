@@ -83,6 +83,8 @@ export interface MonsterAvatarProps {
   config?: MonsterConfig;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'studio' | number;
   animate?: boolean;
+  interactive?: boolean;
+  onTap?: () => void;
   className?: string;
   stage?: MonsterLifecycleStage;
   evolutionTier?: number;
@@ -113,12 +115,31 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
   config = DEFAULT_MONSTER_CONFIG,
   size = 'md',
   animate = false,
+  interactive = false,
+  onTap,
   className = '',
   stage,
   evolutionTier: explicitTier,
   equippedAccessories,
   frame,
 }) => {
+  const [isTapPopping, setIsTapPopping] = React.useState(false);
+  const tapTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    };
+  }, []);
+
+  const handleInteractiveTap = () => {
+    if (!interactive) return;
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    setIsTapPopping(true);
+    tapTimerRef.current = setTimeout(() => setIsTapPopping(false), 380);
+    onTap?.();
+  };
+
   const pixelSize = typeof size === 'number' ? size : SIZE_MAP[size] || 48;
   const palette = COLOR_PALETTES[config.bodyColor] || COLOR_PALETTES.cyan;
   const uid = React.useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -150,8 +171,20 @@ export const MonsterAvatar: React.FC<MonsterAvatarProps> = ({
 
   return (
     <div
+      onClick={interactive ? handleInteractiveTap : undefined}
+      role={interactive ? 'button' : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      onKeyDown={interactive ? (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleInteractiveTap();
+        }
+      } : undefined}
+      title={interactive ? `Tap ${config.name || 'companion'}!` : undefined}
       className={`inline-flex items-center justify-center shrink-0 ${
         animate ? 'animate-bounce-gentle' : ''
+      } ${interactive ? 'monster-interactive select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 rounded-2xl' : ''} ${
+        isTapPopping ? 'monster-tap-pop' : ''
       } ${className}`}
       style={{ width: pixelSize, height: pixelSize }}
     >

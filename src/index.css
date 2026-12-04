@@ -16,7 +16,12 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  h1, h2, h3, h4, .font-arcade, .font-display {
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-arcade,
+  .font-display {
     font-family: var(--font-display);
     letter-spacing: -0.02em;
   }
@@ -34,34 +39,92 @@
 
 /* Keyframe Animations */
 @keyframes floatGentle {
-  0%, 100% { transform: translateY(0px) rotate(0deg); }
-  50% { transform: translateY(-8px) rotate(1deg); }
-}
-@keyframes driftCloud {
-  0% { transform: translateX(-5%); }
-  50% { transform: translateX(5%); }
-  100% { transform: translateX(-5%); }
-}
-@keyframes pulseSoft {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.05); }
-}
-@keyframes bounceBadge {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-5px); }
-}
-@keyframes spinSparkle {
-  0% { transform: rotate(0deg) scale(0.9); }
-  50% { transform: rotate(180deg) scale(1.1); }
-  100% { transform: rotate(360deg) scale(0.9); }
+
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-8px) rotate(1deg);
+  }
 }
 
-.anim-float { animation: floatGentle 4s ease-in-out infinite; }
-.anim-float-delayed { animation: floatGentle 4.5s ease-in-out 1.5s infinite; }
-.anim-cloud { animation: driftCloud 18s ease-in-out infinite; }
-.anim-pulse { animation: pulseSoft 2.5s ease-in-out infinite; }
-.anim-badge { animation: bounceBadge 2.2s ease-in-out infinite; }
-.anim-sparkle { animation: spinSparkle 6s linear infinite; }
+@keyframes driftCloud {
+  0% {
+    transform: translateX(-5%);
+  }
+
+  50% {
+    transform: translateX(5%);
+  }
+
+  100% {
+    transform: translateX(-5%);
+  }
+}
+
+@keyframes pulseSoft {
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes bounceBadge {
+
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes spinSparkle {
+  0% {
+    transform: rotate(0deg) scale(0.9);
+  }
+
+  50% {
+    transform: rotate(180deg) scale(1.1);
+  }
+
+  100% {
+    transform: rotate(360deg) scale(0.9);
+  }
+}
+
+.anim-float {
+  animation: floatGentle 4s ease-in-out infinite;
+}
+
+.anim-float-delayed {
+  animation: floatGentle 4.5s ease-in-out 1.5s infinite;
+}
+
+.anim-cloud {
+  animation: driftCloud 18s ease-in-out infinite;
+}
+
+.anim-pulse {
+  animation: pulseSoft 2.5s ease-in-out infinite;
+}
+
+.anim-badge {
+  animation: bounceBadge 2.2s ease-in-out infinite;
+}
+
+.anim-sparkle {
+  animation: spinSparkle 6s linear infinite;
+}
 
 /* Tactile 3D Buttons (Chunky Game World Aesthetic) */
 .btn-game-primary {
@@ -71,11 +134,13 @@
   transition: all 0.12s ease;
   box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
 }
+
 .btn-game-primary:hover {
   background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(2, 132, 199, 0.4);
 }
+
 .btn-game-primary:active {
   transform: translateY(3px);
   border-bottom-width: 1px;
@@ -89,11 +154,13 @@
   transition: all 0.12s ease;
   box-shadow: 0 4px 12px rgba(244, 63, 94, 0.3);
 }
+
 .btn-game-coral:hover {
   background: linear-gradient(180deg, #fb7185 0%, #f43f5e 100%);
   transform: translateY(-2px);
   box-shadow: 0 6px 16px rgba(244, 63, 94, 0.4);
 }
+
 .btn-game-coral:active {
   transform: translateY(3px);
   border-bottom-width: 1px;
@@ -106,10 +173,12 @@
   transition: all 0.12s ease;
   box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
 }
+
 .btn-game-emerald:hover {
   background: linear-gradient(180deg, #34d399 0%, #10b981 100%);
   transform: translateY(-2px);
 }
+
 .btn-game-emerald:active {
   transform: translateY(3px);
   border-bottom-width: 1px;
@@ -122,10 +191,12 @@
   transition: all 0.12s ease;
   box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
 }
+
 .btn-game-amber:hover {
   background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 100%);
   transform: translateY(-2px);
 }
+
 .btn-game-amber:active {
   transform: translateY(3px);
   border-bottom-width: 1px;
@@ -138,10 +209,12 @@
   transition: all 0.12s ease;
   box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
 }
+
 .btn-game-purple:hover {
   background: linear-gradient(180deg, #a78bfa 0%, #8b5cf6 100%);
   transform: translateY(-2px);
 }
+
 .btn-game-purple:active {
   transform: translateY(3px);
   border-bottom-width: 1px;
@@ -155,6 +228,7 @@
   box-shadow: 0 12px 30px -8px rgba(14, 165, 233, 0.12), 0 4px 12px rgba(0, 0, 0, 0.04);
   transition: all 0.22s ease;
 }
+
 .card-island:hover {
   transform: translateY(-4px);
   border-color: #38bdf8;
@@ -189,7 +263,7 @@
 
 /* Cyber arcade background grid pattern */
 .bg-arcade-grid {
-  background-image: 
+  background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
   background-size: 40px 40px;
@@ -221,10 +295,13 @@
 
 /* Pulsing animated ring */
 @keyframes arcade-pulse {
-  0%, 100% {
+
+  0%,
+  100% {
     opacity: 0.6;
     transform: scale(1);
   }
+
   50% {
     opacity: 1;
     transform: scale(1.03);
@@ -237,9 +314,12 @@
 
 /* Monster World & Evolution Stage Animations (Phase 2) */
 @keyframes auraGentlePulse {
-  0%, 100% {
+
+  0%,
+  100% {
     opacity: 0.85;
   }
+
   50% {
     opacity: 1;
   }
@@ -251,10 +331,13 @@
 }
 
 @keyframes evoGentleFloat {
-  0%, 100% {
+
+  0%,
+  100% {
     opacity: 0.82;
     transform: translateY(0px);
   }
+
   50% {
     opacity: 1;
     transform: translateY(-2.5px);
@@ -265,6 +348,7 @@
   0% {
     transform: rotate(0deg);
   }
+
   100% {
     transform: rotate(360deg);
   }
@@ -275,6 +359,7 @@
     opacity: 0.45;
     transform: scale(0.95);
   }
+
   100% {
     opacity: 1;
     transform: scale(1);
@@ -304,14 +389,86 @@
   animation: evoPreviewReveal 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Subtle Monster Idle & Interactive Animations (Phase 4) */
+@keyframes bounceGentle {
+
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+
+  50% {
+    transform: translateY(-4px) scale(1.015);
+  }
+}
+
+@keyframes monsterTapPop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+
+  30% {
+    transform: scale(1.08, 0.94) rotate(-2deg);
+  }
+
+  65% {
+    transform: scale(0.96, 1.07) translateY(-6px) rotate(2deg);
+  }
+
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes eggWarmGlow {
+
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.98);
+  }
+
+  50% {
+    opacity: 0.9;
+    transform: scale(1.04);
+  }
+}
+
+.animate-bounce-gentle {
+  animation: bounceGentle 3.2s ease-in-out infinite;
+}
+
+.monster-tap-pop {
+  animation: monsterTapPop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.egg-warm-glow {
+  animation: eggWarmGlow 3s ease-in-out infinite;
+}
+
+.monster-interactive {
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.monster-interactive:hover {
+  transform: scale(1.03);
+}
+
 @media (prefers-reduced-motion: reduce) {
+
   .aura-legendary-glow,
   .evo-tier2-shimmer,
   .evo-titan-pulse,
   .evo-apex-orbit,
   .evo-apex-twinkle,
-  .evo-preview-reveal {
+  .evo-preview-reveal,
+  .animate-bounce-gentle,
+  .monster-tap-pop,
+  .egg-warm-glow,
+  .monster-interactive:hover {
     animation: none !important;
     transition: none !important;
+    transform: none !important;
   }
 }

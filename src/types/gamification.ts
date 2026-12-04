@@ -8,7 +8,17 @@
 
 import type { StudentClass, StudentGrade } from './auth';
 import type { GameType } from './schema';
-import type { MonsterConfig } from './monster';
+import type {
+  MonsterConfig,
+  MonsterBodyShape,
+  MonsterBodyColor,
+  MonsterEyeType,
+  MonsterMouthType,
+  MonsterHornType,
+  MonsterCheekType,
+  MonsterPattern,
+  MonsterAccessorySlot,
+} from './monster';
 
 export type AchievementCategory = 'starter' | 'mastery' | 'milestone' | 'explorer';
 
@@ -76,6 +86,17 @@ export interface StudentGamificationProfile {
   monster?: MonsterConfig;
 }
 
+export interface LeaderboardMonsterAppearance {
+  bodyShape: MonsterBodyShape;
+  bodyColor: MonsterBodyColor;
+  eyeType: MonsterEyeType;
+  mouthType: MonsterMouthType;
+  hornType: MonsterHornType;
+  cheekType: MonsterCheekType;
+  pattern: MonsterPattern;
+  accessories?: Partial<Record<MonsterAccessorySlot, string | null>>;
+}
+
 export interface LeaderboardEntry {
   rank: number;
   displayName: string;
@@ -89,6 +110,7 @@ export interface LeaderboardEntry {
   questionsMastered?: number;
   activitiesCompleted: number;
   isCurrentStudent: boolean;
+  monster?: LeaderboardMonsterAppearance;
 }
 
 export interface ClassLeaderboard {

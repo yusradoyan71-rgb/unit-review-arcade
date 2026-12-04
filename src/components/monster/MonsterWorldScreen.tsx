@@ -69,8 +69,9 @@ export const MonsterWorldScreen: React.FC = () => {
   const [selectedEvoTier, setSelectedEvoTier] = useState<number>(() => Math.max(1, milestone.evolutionTier || 1));
   const [evoShowAccessories, setEvoShowAccessories] = useState<boolean>(true);
 
-  // Egg interaction wiggle state
+  // Egg interaction wiggle & playful tap counter state
   const [eggWiggle, setEggWiggle] = useState(false);
+  const [eggTapCount, setEggTapCount] = useState(0);
 
   // Monster state
   const [monster, setMonster] = useState<MonsterConfig>(() => {
@@ -155,8 +156,30 @@ export const MonsterWorldScreen: React.FC = () => {
   // Handle Egg Tap
   const handleEggTap = () => {
     sounds.playTap();
+    setEggTapCount((c) => c + 1);
     setEggWiggle(true);
-    setTimeout(() => setEggWiggle(false), 800);
+    setTimeout(() => setEggWiggle(false), 600);
+  };
+
+  // Studio tab stepper helper
+  const STUDIO_TAB_ORDER: StudioTab[] = ['color', 'shape', 'eyes', 'mouth', 'features', 'patterns'];
+  const studioColorSwatches: Record<MonsterBodyColor, { hex: string; ring: string }> = {
+    cyan: { hex: 'linear-gradient(135deg, #38bdf8, #0284c7)', ring: '#0284c7' },
+    purple: { hex: 'linear-gradient(135deg, #c084fc, #7e22ce)', ring: '#7e22ce' },
+    pink: { hex: 'linear-gradient(135deg, #f472b6, #db2777)', ring: '#db2777' },
+    lime: { hex: 'linear-gradient(135deg, #a3e635, #65a30d)', ring: '#65a30d' },
+    orange: { hex: 'linear-gradient(135deg, #fb923c, #ea580c)', ring: '#ea580c' },
+    amber: { hex: 'linear-gradient(135deg, #fbbf24, #d97706)', ring: '#d97706' },
+    emerald: { hex: 'linear-gradient(135deg, #34d399, #059669)', ring: '#059669' },
+    indigo: { hex: 'linear-gradient(135deg, #818cf8, #4338ca)', ring: '#4338ca' },
+  };
+
+  const handleRevertStudioUnsaved = () => {
+    sounds.playTap();
+    const saved = MonsterService.resolveMonster(student?.monster, studentNumber);
+    setMonster(saved);
+    setSavedNotice(false);
+    setSaveError(null);
   };
 
   // Studio handlers
@@ -652,148 +675,209 @@ export const MonsterWorldScreen: React.FC = () => {
 
           {/* STAGE A: EGG & CRACKING EGG STAGES (0 - 499 XP) */}
           {milestone.isEgg ? (
-            <div className="card-island p-8 sm:p-12 flex flex-col items-center text-center bg-white border-2 border-purple-200 shadow-xl relative overflow-hidden">
-
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-purple-100 border border-purple-300 text-purple-800 text-xs font-black mb-4">
-                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                <span>
-                  {milestone.stage === 'egg' ? 'Stage 1: Incubating Mystery Egg' : 'Stage 2: Magical Fissures Forming!'}
-                </span>
-              </div>
-
-              {/* Egg Avatar with tap wiggle on sunny grassy pedestal */}
-              <div
-                onClick={handleEggTap}
-                className={`w-64 h-64 rounded-full bg-gradient-to-tr from-emerald-100 via-sky-100 to-amber-100 border-4 border-white shadow-inner flex items-center justify-center my-4 cursor-pointer select-none transition-transform duration-300 ${eggWiggle ? 'scale-110 rotate-3' : 'hover:scale-105'
-                  }`}
-                title="Tap to check on your growing companion!"
-              >
-                <MonsterAvatar config={monster} size={220} stage={milestone.stage} animate />
-              </div>
-
-              <span className="text-xs text-purple-700 font-black mb-6 anim-pulse">
-                👆 Tap your egg to send encouragement!
-              </span>
-
-              {/* Status Message Box */}
-              <div className="w-full max-w-xl bg-amber-50/90 border-2 border-amber-200 rounded-3xl p-5 mb-6 text-center">
-                <h3 className="text-lg font-black font-display text-amber-950 mb-1">
-                  {milestone.stage === 'egg'
-                    ? 'Your monster companion is growing inside!'
-                    : 'Something is moving! Cracks are spreading!'}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-700 font-medium">
-                  {milestone.stage === 'egg'
-                    ? 'Complete English activities and unit reviews to keep your egg warm and help it hatch.'
-                    : `Only ${Math.max(0, MONSTER_MILESTONES.HATCHING_XP - studentXp)} XP needed until your unique companion breaks free!`}
-                </p>
-              </div>
-
-              {/* Incubation Progress Bar */}
-              <div className="w-full max-w-xl mb-6">
-                <div className="flex justify-between items-center text-xs font-black text-slate-800 mb-1.5">
-                  <span>Hatching Progress</span>
-                  <span className="text-purple-700 font-mono">
-                    {studentXp} / {MONSTER_MILESTONES.HATCHING_XP} XP ({milestone.progressPercent}%)
+            <div className="card-island p-6 sm:p-8 bg-white border-2 border-purple-200 shadow-xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-center relative overflow-hidden">
+              {/* Left: Illuminated Incubation Pedestal */}
+              <div className="lg:col-span-5 flex flex-col items-center text-center space-y-3">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-purple-100 border border-purple-300 text-purple-800 text-xs font-black">
+                  <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                  <span>
+                    {milestone.stage === 'egg' ? 'Incubating Mystery Egg' : 'Magical Fissures Forming!'}
                   </span>
                 </div>
-                <div className="h-4 w-full rounded-full bg-slate-100 border-2 border-slate-200 overflow-hidden p-0.5">
-                  <div
-                    className="h-full bg-gradient-to-r from-amber-400 via-pink-400 to-purple-500 rounded-full transition-all duration-500"
-                    style={{ width: `${milestone.progressPercent}%` }}
+
+                <div
+                  onClick={handleEggTap}
+                  className={`relative w-60 h-60 sm:w-64 sm:h-64 rounded-3xl bg-gradient-to-tr from-amber-50 via-sky-50 to-purple-100/70 border-4 border-white shadow-2xl flex items-center justify-center p-4 overflow-visible cursor-pointer select-none transition-transform duration-300 ${eggWiggle ? 'scale-105 rotate-2' : ''
+                    }`}
+                  title="Tap to cheer on your egg!"
+                >
+                  <div className="absolute inset-4 rounded-full bg-amber-300/30 blur-2xl pointer-events-none egg-warm-glow" />
+                  <div className="absolute inset-x-10 bottom-4 h-5 bg-purple-950/15 rounded-full blur-md pointer-events-none" />
+                  <MonsterAvatar
+                    config={monster}
+                    size={210}
+                    stage={milestone.stage}
+                    animate
+                    interactive
+                    className="relative z-10"
                   />
                 </div>
-              </div>
 
-              {/* Feature Locks Notice */}
-              <div className="w-full max-w-xl grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
-                <div className="p-4 rounded-2xl bg-slate-50 border-2 border-slate-200 flex items-center gap-3">
-                  <Lock className="w-5 h-5 text-slate-400 shrink-0" />
-                  <div className="text-xs">
-                    <strong className="block text-slate-900 font-black">Monster Studio</strong>
-                    <span className="text-slate-500">Unlocks at 500 XP on Hatching Day!</span>
-                  </div>
-                </div>
-                <div className="p-4 rounded-2xl bg-slate-50 border-2 border-slate-200 flex items-center gap-3">
-                  <Lock className="w-5 h-5 text-slate-400 shrink-0" />
-                  <div className="text-xs">
-                    <strong className="block text-slate-900 font-black">Monster Wardrobe</strong>
-                    <span className="text-slate-500">Boutique shop unlocks at 750 XP!</span>
-                  </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-xs font-black">
+                    👆 Tap egg to warm it up!
+                  </span>
+                  {eggTapCount > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-purple-100 border border-purple-200 text-purple-800 text-[11px] font-black font-mono">
+                      ✨ {eggTapCount} {eggTapCount === 1 ? 'Cheer' : 'Cheers'}
+                    </span>
+                  )}
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  sounds.playNavigate();
-                  setCurrentView('monsterpedia');
-                }}
-                className="mt-5 px-5 py-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-800 font-black text-xs inline-flex items-center gap-2 transition shadow-xs"
-              >
-                <BookOpen className="w-4 h-4" />
-                <span>Browse Monsterpedia ({(monster.accessories?.owned || []).length}/{FUTURE_SHOP_CATALOG.length} Accessories)</span>
-              </button>
+              {/* Right: Incubation Roadmap & Unlock Goals */}
+              <div className="lg:col-span-7 space-y-5">
+                <div>
+                  <h2 className="text-2xl sm:text-3xl font-black font-display text-slate-900">
+                    {milestone.stage === 'egg'
+                      ? 'Your Companion Egg is Warming Up!'
+                      : 'Get Ready — Cracks Are Spreading!'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
+                    {milestone.stage === 'egg'
+                      ? 'Complete English quests and unit reviews to incubate your egg toward Hatching Day.'
+                      : `Only ${Math.max(0, MONSTER_MILESTONES.HATCHING_XP - studentXp)} XP remaining until your custom monster companion hatches!`}
+                  </p>
+                </div>
 
+                {/* 3-Step Egg Stepper */}
+                <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                  {[
+                    { xp: '0 XP', title: 'Mystery Egg', active: studentXp >= 0 },
+                    { xp: '250 XP', title: 'Cracking Egg', active: studentXp >= MONSTER_MILESTONES.EGG_CRACKING_XP },
+                    { xp: '500 XP', title: 'Hatching Day!', active: studentXp >= MONSTER_MILESTONES.HATCHING_XP },
+                  ].map((step) => (
+                    <div
+                      key={step.title}
+                      className={`p-2.5 rounded-2xl border-2 font-bold ${step.active
+                          ? 'bg-purple-50 border-purple-300 text-purple-900'
+                          : 'bg-slate-50 border-slate-200 text-slate-500'
+                        }`}
+                    >
+                      <div className="text-[10px] font-mono font-black uppercase">{step.xp}</div>
+                      <div className="font-black mt-0.5">{step.title}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Incubation Progress Bar */}
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                  <div className="flex justify-between items-center text-xs font-black text-slate-800">
+                    <span>Hatching Progress</span>
+                    <span className="text-purple-700 font-mono">
+                      {studentXp} / {MONSTER_MILESTONES.HATCHING_XP} XP ({milestone.progressPercent}%)
+                    </span>
+                  </div>
+                  <div className="h-3.5 w-full rounded-full bg-slate-200 overflow-hidden p-0.5">
+                    <div
+                      className="h-full bg-gradient-to-r from-amber-400 via-pink-400 to-purple-500 rounded-full transition-all duration-500"
+                      style={{ width: `${milestone.progressPercent}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Feature Locks & Monsterpedia Action */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 flex items-center gap-3">
+                    <Lock className="w-5 h-5 text-slate-400 shrink-0" />
+                    <div className="text-xs">
+                      <strong className="block text-slate-900 font-black">Monster Studio</strong>
+                      <span className="text-slate-500">Unlocks at 500 XP on Hatching Day!</span>
+                    </div>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border-2 border-slate-200 flex items-center gap-3">
+                    <Lock className="w-5 h-5 text-slate-400 shrink-0" />
+                    <div className="text-xs">
+                      <strong className="block text-slate-900 font-black">Monster Wardrobe</strong>
+                      <span className="text-slate-500">Boutique shop unlocks at 750 XP!</span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playNavigate();
+                    setCurrentView('monsterpedia');
+                  }}
+                  className="px-5 py-2.5 rounded-2xl bg-indigo-50 hover:bg-indigo-100 border-2 border-indigo-200 text-indigo-800 font-black text-xs inline-flex items-center gap-2 transition shadow-xs"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>Browse Monsterpedia ({(monster.accessories?.owned || []).length}/{FUTURE_SHOP_CATALOG.length} Accessories)</span>
+                </button>
+              </div>
             </div>
           ) : (
             /* STAGE B: HATCHED MONSTER HOME (500+ XP) */
             <div className="space-y-6">
 
               {/* Monster Hero Showcase */}
-              <div className="card-island p-6 sm:p-8 bg-white border-2 border-purple-200 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
-                <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
+              <div className="card-island p-6 sm:p-8 bg-white border-2 border-purple-200 shadow-xl flex flex-col lg:flex-row items-center justify-between gap-6 relative overflow-hidden">
+                <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left min-w-0">
 
-                  {/* Companion Grassy Mound */}
-                  <div className="w-48 h-48 rounded-3xl bg-gradient-to-tr from-emerald-100 to-sky-100 border-2 border-emerald-200 flex items-center justify-center p-3 shrink-0 shadow-inner">
-                    <MonsterAvatar
-                      config={monster}
-                      size={170}
-                      animate
-                      stage={milestone.stage}
-                      evolutionTier={milestone.evolutionTier}
-                    />
+                  {/* Illuminated Companion Sanctuary Pedestal */}
+                  <div className="flex flex-col items-center gap-2 shrink-0">
+                    <div className="relative w-52 h-52 rounded-3xl bg-gradient-to-tr from-emerald-50 via-sky-50 to-purple-100/70 border-4 border-white shadow-2xl flex items-center justify-center p-3 overflow-visible">
+                      <div className="absolute inset-0 bg-radial from-white/75 via-transparent to-transparent pointer-events-none rounded-3xl" />
+                      <div className="absolute inset-x-8 bottom-3 h-5 bg-purple-950/15 rounded-full blur-md pointer-events-none" />
+                      <MonsterAvatar
+                        config={monster}
+                        size={184}
+                        animate
+                        interactive
+                        onTap={() => sounds.playTap()}
+                        stage={milestone.stage}
+                        evolutionTier={milestone.evolutionTier}
+                        className="relative z-10"
+                      />
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      Tap {monster.name} to say hi
+                    </span>
                   </div>
 
-                  <div className="space-y-2">
+                  <div className="space-y-2.5 min-w-0">
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-100 border border-purple-300 text-purple-800 text-xs font-black">
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>{milestone.stageName}</span>
+                      <span>{milestone.stageName} • Tier {milestone.evolutionTier}</span>
                     </div>
-                    <h2 className="text-2xl sm:text-3xl font-black font-display text-slate-900">{monster.name}</h2>
+                    <h2 className="text-2xl sm:text-3xl font-black font-display text-slate-900 truncate">{monster.name}</h2>
                     <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-md">
-                      Your loyal learning companion. Practice daily to level up your monster and discover rare evolutions!
+                      Your loyal learning companion ({shapeLabels[monster.bodyShape]}). Practice daily to grow stronger and unlock new styles!
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1 text-xs">
                       <span className="px-3 py-1 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 font-mono font-bold">
-                        Total XP: <strong className="text-sky-700">{studentXp}</strong>
+                        Lifetime XP: <strong className="text-sky-700">{studentXp.toLocaleString()}</strong>
                       </span>
-                      <span className="px-3 py-1 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-black flex items-center gap-1">
+                      <span className="px-3 py-1 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 font-black inline-flex items-center gap-1">
                         <Coins className="w-3.5 h-3.5 text-amber-500" />
                         <span>{coinBalance} Coins</span>
+                      </span>
+                      <span className="px-3 py-1 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-800 font-black font-mono">
+                        Collection: {(monster.accessories?.owned || []).length}/{FUTURE_SHOP_CATALOG.length}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Evolution Milestone Progress */}
-                {milestone.nextMilestoneXp && (
-                  <div className="w-full md:w-64 bg-purple-50/80 border-2 border-purple-200 rounded-3xl p-4 text-left space-y-2">
+                {/* Evolution Milestone Progress (or Max Tier Badge) */}
+                {milestone.nextMilestoneXp ? (
+                  <div className="w-full lg:w-72 bg-gradient-to-b from-purple-50/90 to-indigo-50/60 border-2 border-purple-200 rounded-3xl p-4 text-left space-y-2.5 shrink-0">
                     <div className="flex justify-between items-center text-xs font-black text-purple-950">
                       <span>Next Evolution</span>
                       <span className="text-purple-700 font-mono">{milestone.progressPercent}%</span>
                     </div>
                     <div className="h-3 w-full rounded-full bg-purple-200/60 overflow-hidden">
                       <div
-                        className="h-full bg-gradient-to-r from-purple-500 to-pink-500 rounded-full"
+                        className="h-full bg-gradient-to-r from-purple-500 to-pink-500 rounded-full transition-all duration-500"
                         style={{ width: `${milestone.progressPercent}%` }}
                       />
                     </div>
                     <div className="flex justify-between text-[11px] font-bold text-slate-500">
-                      <span>{studentXp} XP</span>
-                      <span>Target: {milestone.nextMilestoneXp} XP</span>
+                      <span>{studentXp.toLocaleString()} XP</span>
+                      <span>Goal: {milestone.nextMilestoneXp.toLocaleString()} XP</span>
                     </div>
+                  </div>
+                ) : (
+                  <div className="w-full lg:w-72 bg-gradient-to-tr from-amber-50 via-yellow-50 to-purple-50 border-2 border-amber-300 rounded-3xl p-4 text-left space-y-1.5 shrink-0">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black uppercase">
+                      <Crown className="w-3 h-3 text-amber-600" /> Max Evolution Reached
+                    </div>
+                    <div className="text-sm font-black text-slate-900">Cosmic Apex Legend</div>
+                    <p className="text-[11px] text-slate-600 font-medium">
+                      Your companion shines in full Cosmic Apex form!
+                    </p>
                   </div>
                 )}
               </div>
@@ -941,37 +1025,52 @@ export const MonsterWorldScreen: React.FC = () => {
       {/* VIEW 2: MONSTER STUDIO (XP >= 500)                                */}
       {/* ================================================================= */}
       {currentView === 'studio' && (
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 relative z-10">
+        <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-start relative z-10 min-w-0">
 
-          {/* Left Column: Live Monster Preview & Actions */}
-          <div className="lg:col-span-5 flex flex-col gap-4">
-            <div className="card-island p-6 bg-white border-2 border-purple-200 shadow-xl flex flex-col items-center text-center">
+          {/* Left Column: Illuminated Companion Stage & Actions */}
+          <div className="lg:col-span-5 flex flex-col gap-4 min-w-0 max-w-full">
+            <div className="card-island p-5 sm:p-6 bg-white border-2 border-purple-200 shadow-xl flex flex-col items-center text-center relative overflow-hidden">
 
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-100 border border-purple-300 text-purple-800 text-xs font-black mb-4">
+              <div className="flex items-center gap-2 px-3.5 py-1 rounded-full bg-purple-100 border border-purple-300 text-purple-800 text-xs font-black mb-3">
                 <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                <span>Customization Stage</span>
+                <span>Customization Studio Stage</span>
               </div>
 
-              {/* Live Stage */}
-              <div className="relative w-64 h-64 flex items-center justify-center my-2 rounded-3xl bg-gradient-to-tr from-purple-50 via-sky-50 to-emerald-50 border-2 border-purple-200 shadow-inner p-4">
+              {/* Large Illuminated Pedestal Matching Wardrobe & Evolution Chamber */}
+              <div className="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center my-3 rounded-3xl bg-gradient-to-tr from-sky-50 via-purple-50 to-emerald-50 border-4 border-white shadow-2xl p-4 overflow-visible">
+                <div className="absolute inset-0 bg-radial from-white/75 via-transparent to-transparent pointer-events-none rounded-3xl" />
+                <div className="absolute inset-x-8 bottom-4 h-6 bg-purple-950/15 rounded-full blur-md pointer-events-none" />
                 <MonsterAvatar
                   config={monster}
-                  size={210}
+                  size={220}
                   animate
+                  interactive
+                  onTap={() => sounds.playTap()}
                   stage={milestone.stage}
                   evolutionTier={milestone.evolutionTier}
-                  className="transform transition duration-300"
+                  className="relative z-10"
                 />
               </div>
 
+              {/* Active Trait Readout Chips */}
+              <div className="flex flex-wrap items-center justify-center gap-1.5 mb-3">
+                <span className="px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-900 text-[11px] font-bold">
+                  {shapeLabels[monster.bodyShape]}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-purple-50 border border-purple-200 text-purple-900 text-[11px] font-bold">
+                  {colorLabels[monster.bodyColor]}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-bold">
+                  Tier {milestone.evolutionTier}
+                </span>
+              </div>
+
               {/* Monster Name */}
-              <div className="w-full mt-4">
-                <label
-                  htmlFor="monster-name-input"
-                  className="block text-xs uppercase tracking-wider font-black text-slate-700 mb-1"
-                >
-                  Monster Companion Name
-                </label>
+              <div className="w-full">
+                <div className="flex items-center justify-between text-xs uppercase tracking-wider font-black text-slate-700 mb-1 px-1">
+                  <label htmlFor="monster-name-input">Companion Name</label>
+                  <span className="font-mono text-[10px] text-slate-400">{monster.name.length}/20</span>
+                </div>
                 <input
                   id="monster-name-input"
                   type="text"
@@ -979,12 +1078,12 @@ export const MonsterWorldScreen: React.FC = () => {
                   maxLength={20}
                   onChange={(e) => handleStudioUpdate('name', e.target.value)}
                   placeholder="Name your monster..."
-                  className="w-full text-center text-xl font-black px-4 py-2 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-purple-500 focus:outline-none text-slate-900 shadow-sm"
+                  className="w-full text-center text-xl font-black px-4 py-2.5 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-purple-500 focus:outline-none text-slate-900 shadow-sm"
                 />
               </div>
 
               {/* Quick Actions */}
-              <div className="w-full grid grid-cols-2 gap-3 mt-5">
+              <div className="w-full grid grid-cols-2 gap-3 mt-4">
                 <button
                   onClick={handleSurpriseMe}
                   type="button"
@@ -1014,6 +1113,15 @@ export const MonsterWorldScreen: React.FC = () => {
                 </button>
               </div>
 
+              <button
+                type="button"
+                onClick={handleRevertStudioUnsaved}
+                className="mt-2.5 text-xs font-bold text-slate-500 hover:text-purple-700 inline-flex items-center gap-1 transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset to Last Saved Look</span>
+              </button>
+
               {/* Error Notice */}
               {saveError && (
                 <div className="w-full mt-3 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs text-center flex items-center justify-center gap-2 font-bold">
@@ -1025,274 +1133,396 @@ export const MonsterWorldScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Column: Customization Tabs */}
-          <div className="lg:col-span-7 card-island p-6 bg-white border-2 border-slate-200 shadow-xl flex flex-col">
+          {/* Right Column: Polished Customization Controls */}
+          <div className="lg:col-span-7 card-island p-5 sm:p-6 bg-white border-2 border-slate-200 shadow-xl flex flex-col justify-between min-w-0 max-w-full space-y-6">
+            <div>
+              {/* Tabs */}
+              <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 rounded-2xl border border-slate-200 overflow-x-auto mb-6">
+                <button
+                  type="button"
+                  onClick={() => setActiveStudioTab('color')}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'color'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  <Palette className="w-3.5 h-3.5" />
+                  <span>Color</span>
+                </button>
 
-            {/* Tabs */}
-            <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-2xl border border-slate-200 overflow-x-auto mb-6">
-              <button
-                onClick={() => setActiveStudioTab('color')}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'color'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <Palette className="w-3.5 h-3.5" />
-                <span>Color</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStudioTab('shape')}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'shape'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Shape</span>
+                </button>
 
-              <button
-                onClick={() => setActiveStudioTab('shape')}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'shape'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Shape</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStudioTab('eyes')}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'eyes'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Eyes</span>
+                </button>
 
-              <button
-                onClick={() => setActiveStudioTab('eyes')}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'eyes'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>Eyes</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStudioTab('mouth')}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'mouth'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  <Smile className="w-3.5 h-3.5" />
+                  <span>Mouth</span>
+                </button>
 
-              <button
-                onClick={() => setActiveStudioTab('mouth')}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'mouth'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <Smile className="w-3.5 h-3.5" />
-                <span>Mouth</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStudioTab('features')}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'features'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Features</span>
+                </button>
 
-              <button
-                onClick={() => setActiveStudioTab('features')}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'features'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <Crown className="w-3.5 h-3.5" />
-                <span>Features</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveStudioTab('patterns')}
+                  className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'patterns'
+                    ? 'bg-sky-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                >
+                  <Shirt className="w-3.5 h-3.5" />
+                  <span>Patterns</span>
+                </button>
+              </div>
 
-              <button
-                onClick={() => setActiveStudioTab('patterns')}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black transition whitespace-nowrap ${activeStudioTab === 'patterns'
-                  ? 'bg-sky-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-                  }`}
-              >
-                <Shirt className="w-3.5 h-3.5" />
-                <span>Patterns</span>
-              </button>
+              {/* TAB: COLORS (Clear Swatches + Companion Preview) */}
+              {activeStudioTab === 'color' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Body Color</h3>
+                    <span className="text-[11px] font-bold text-slate-500">8 Palettes</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {MONSTER_OPTIONS.colors.map((color) => {
+                      const isSelected = monster.bodyColor === color;
+                      const swatch = studioColorSwatches[color];
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => handleStudioUpdate('bodyColor', color)}
+                          className={`relative flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
+                            ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
+                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                            }`}
+                        >
+                          {isSelected && (
+                            <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-5 h-5 rounded-full border-2 border-white shadow-sm shrink-0"
+                              style={{ background: swatch.hex }}
+                            />
+                            <div className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center overflow-visible">
+                              <MonsterAvatar config={{ ...monster, bodyColor: color, accessories: {} }} size={36} />
+                            </div>
+                          </div>
+                          <span className={`text-xs font-black ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
+                            {colorLabels[color]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: SHAPES */}
+              {activeStudioTab === 'shape' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Body Shape</h3>
+                    <span className="text-[11px] font-bold text-slate-500">6 Silhouettes</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {MONSTER_OPTIONS.shapes.map((shape) => {
+                      const isSelected = monster.bodyShape === shape;
+                      return (
+                        <button
+                          key={shape}
+                          type="button"
+                          onClick={() => handleStudioUpdate('bodyShape', shape)}
+                          className={`relative flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
+                            ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
+                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                            }`}
+                        >
+                          {isSelected && (
+                            <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                          <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200/80 flex items-center justify-center overflow-visible">
+                            <MonsterAvatar config={{ ...monster, bodyShape: shape, accessories: {} }} size={56} />
+                          </div>
+                          <span className={`text-xs font-black ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
+                            {shapeLabels[shape]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: EYES */}
+              {activeStudioTab === 'eyes' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Eye Style</h3>
+                    <span className="text-[11px] font-bold text-slate-500">6 Styles</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {MONSTER_OPTIONS.eyes.map((eyeType) => {
+                      const isSelected = monster.eyeType === eyeType;
+                      return (
+                        <button
+                          key={eyeType}
+                          type="button"
+                          onClick={() => handleStudioUpdate('eyeType', eyeType)}
+                          className={`relative flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
+                            ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
+                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                            }`}
+                        >
+                          {isSelected && (
+                            <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                          <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200/80 flex items-center justify-center overflow-visible">
+                            <MonsterAvatar config={{ ...monster, eyeType, accessories: {} }} size={56} />
+                          </div>
+                          <span className={`text-xs font-black ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
+                            {eyeLabels[eyeType]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: MOUTH */}
+              {activeStudioTab === 'mouth' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Mouth Style</h3>
+                    <span className="text-[11px] font-bold text-slate-500">6 Expressions</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {MONSTER_OPTIONS.mouths.map((mouthType) => {
+                      const isSelected = monster.mouthType === mouthType;
+                      return (
+                        <button
+                          key={mouthType}
+                          type="button"
+                          onClick={() => handleStudioUpdate('mouthType', mouthType)}
+                          className={`relative flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
+                            ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
+                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                            }`}
+                        >
+                          {isSelected && (
+                            <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                          <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200/80 flex items-center justify-center overflow-visible">
+                            <MonsterAvatar config={{ ...monster, mouthType, accessories: {} }} size={56} />
+                          </div>
+                          <span className={`text-xs font-black ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
+                            {mouthLabels[mouthType]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: FEATURES (HORNS & CHEEKS) */}
+              {activeStudioTab === 'features' && (
+                <div className="space-y-6">
+                  <div>
+                    <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider mb-3">Head Features</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {MONSTER_OPTIONS.horns.map((hornType) => {
+                        const isSelected = monster.hornType === hornType;
+                        return (
+                          <button
+                            key={hornType}
+                            type="button"
+                            onClick={() => handleStudioUpdate('hornType', hornType)}
+                            className={`relative flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
+                              ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
+                              : 'bg-slate-50 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                              }`}
+                          >
+                            {isSelected && (
+                              <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center">
+                                <Check className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                            <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200/80 flex items-center justify-center overflow-visible">
+                              <MonsterAvatar config={{ ...monster, hornType, accessories: {} }} size={50} />
+                            </div>
+                            <span className={`text-xs font-black ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
+                              {hornLabels[hornType]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider mb-3">Cheek Details</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {MONSTER_OPTIONS.cheeks.map((cheekType) => {
+                        const isSelected = monster.cheekType === cheekType;
+                        return (
+                          <button
+                            key={cheekType}
+                            type="button"
+                            onClick={() => handleStudioUpdate('cheekType', cheekType)}
+                            className={`relative flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
+                              ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
+                              : 'bg-slate-50 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                              }`}
+                          >
+                            {isSelected && (
+                              <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center">
+                                <Check className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                            <div className="w-14 h-14 rounded-2xl bg-white border border-slate-200/80 flex items-center justify-center overflow-visible">
+                              <MonsterAvatar config={{ ...monster, cheekType, accessories: {} }} size={50} />
+                            </div>
+                            <span className={`text-xs font-black ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
+                              {cheekLabels[cheekType]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: PATTERNS */}
+              {activeStudioTab === 'patterns' && (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Body Pattern</h3>
+                    <span className="text-[11px] font-bold text-slate-500">5 Styles</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {MONSTER_OPTIONS.patterns.map((pattern) => {
+                      const isSelected = monster.pattern === pattern;
+                      return (
+                        <button
+                          key={pattern}
+                          type="button"
+                          onClick={() => handleStudioUpdate('pattern', pattern)}
+                          className={`relative flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
+                            ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
+                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 hover:border-slate-300'
+                            }`}
+                        >
+                          {isSelected && (
+                            <span className="absolute top-2 right-2 w-4 h-4 rounded-full bg-purple-600 text-white flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                          <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200/80 flex items-center justify-center overflow-visible">
+                            <MonsterAvatar config={{ ...monster, pattern, accessories: {} }} size={56} />
+                          </div>
+                          <span className={`text-xs font-black ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
+                            {patternLabels[pattern]}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* TAB: COLORS */}
-            {activeStudioTab === 'color' && (
-              <div className="space-y-4">
-                <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Body Color</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {MONSTER_OPTIONS.colors.map((color) => {
-                    const isSelected = monster.bodyColor === color;
-                    return (
-                      <button
-                        key={color}
-                        type="button"
-                        onClick={() => handleStudioUpdate('bodyColor', color)}
-                        className={`flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
-                          ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
-                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                          }`}
-                      >
-                        <div className="w-10 h-10 rounded-full flex items-center justify-center border-2 border-white shadow-sm">
-                          <MonsterAvatar config={{ ...monster, bodyColor: color }} size={38} />
-                        </div>
-                        <span className={`text-xs font-bold ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
-                          {colorLabels[color]}
-                        </span>
-                      </button>
-                    );
-                  })}
+            {/* Bottom Step Navigation Bar */}
+            {(() => {
+              const curIdx = STUDIO_TAB_ORDER.indexOf(activeStudioTab);
+              const prevTab = curIdx > 0 ? STUDIO_TAB_ORDER[curIdx - 1] : null;
+              const nextTab = curIdx < STUDIO_TAB_ORDER.length - 1 ? STUDIO_TAB_ORDER[curIdx + 1] : null;
+              return (
+                <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={!prevTab}
+                    onClick={() => {
+                      if (prevTab) {
+                        sounds.playTap();
+                        setActiveStudioTab(prevTab);
+                      }
+                    }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold capitalize border transition ${prevTab
+                        ? 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                        : 'bg-slate-50/50 text-slate-300 border-slate-100 cursor-not-allowed'
+                      }`}
+                  >
+                    ← {prevTab ? prevTab : 'Start'}
+                  </button>
+                  <span className="text-[11px] font-mono font-bold text-slate-400">
+                    Step {curIdx + 1} / {STUDIO_TAB_ORDER.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!nextTab}
+                    onClick={() => {
+                      if (nextTab) {
+                        sounds.playTap();
+                        setActiveStudioTab(nextTab);
+                      }
+                    }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold capitalize border transition ${nextTab
+                        ? 'bg-sky-50 hover:bg-sky-100 text-sky-800 border-sky-200 font-black'
+                        : 'bg-slate-50/50 text-slate-300 border-slate-100 cursor-not-allowed'
+                      }`}
+                  >
+                    {nextTab ? `${nextTab} →` : 'All Set ✓'}
+                  </button>
                 </div>
-              </div>
-            )}
-
-            {/* TAB: SHAPES */}
-            {activeStudioTab === 'shape' && (
-              <div className="space-y-4">
-                <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Body Shape</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {MONSTER_OPTIONS.shapes.map((shape) => {
-                    const isSelected = monster.bodyShape === shape;
-                    return (
-                      <button
-                        key={shape}
-                        type="button"
-                        onClick={() => handleStudioUpdate('bodyShape', shape)}
-                        className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition text-center ${isSelected
-                          ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
-                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                          }`}
-                      >
-                        <MonsterAvatar config={{ ...monster, bodyShape: shape }} size={56} />
-                        <span className={`text-xs font-bold ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
-                          {shapeLabels[shape]}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* TAB: EYES */}
-            {activeStudioTab === 'eyes' && (
-              <div className="space-y-4">
-                <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Eye Style</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {MONSTER_OPTIONS.eyes.map((eyeType) => {
-                    const isSelected = monster.eyeType === eyeType;
-                    return (
-                      <button
-                        key={eyeType}
-                        type="button"
-                        onClick={() => handleStudioUpdate('eyeType', eyeType)}
-                        className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition text-center ${isSelected
-                          ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
-                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                          }`}
-                      >
-                        <MonsterAvatar config={{ ...monster, eyeType }} size={56} />
-                        <span className={`text-xs font-bold ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
-                          {eyeLabels[eyeType]}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* TAB: MOUTH */}
-            {activeStudioTab === 'mouth' && (
-              <div className="space-y-4">
-                <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Mouth Style</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {MONSTER_OPTIONS.mouths.map((mouthType) => {
-                    const isSelected = monster.mouthType === mouthType;
-                    return (
-                      <button
-                        key={mouthType}
-                        type="button"
-                        onClick={() => handleStudioUpdate('mouthType', mouthType)}
-                        className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition text-center ${isSelected
-                          ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
-                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                          }`}
-                      >
-                        <MonsterAvatar config={{ ...monster, mouthType }} size={56} />
-                        <span className={`text-xs font-bold ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
-                          {mouthLabels[mouthType]}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* TAB: FEATURES (HORNS & CHEEKS) */}
-            {activeStudioTab === 'features' && (
-              <div className="space-y-6">
-                <div>
-                  <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider mb-3">Head Features</h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {MONSTER_OPTIONS.horns.map((hornType) => {
-                      const isSelected = monster.hornType === hornType;
-                      return (
-                        <button
-                          key={hornType}
-                          type="button"
-                          onClick={() => handleStudioUpdate('hornType', hornType)}
-                          className={`flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
-                            ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
-                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                            }`}
-                        >
-                          <MonsterAvatar config={{ ...monster, hornType }} size={50} />
-                          <span className={`text-xs font-bold ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
-                            {hornLabels[hornType]}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider mb-3">Cheek Details</h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {MONSTER_OPTIONS.cheeks.map((cheekType) => {
-                      const isSelected = monster.cheekType === cheekType;
-                      return (
-                        <button
-                          key={cheekType}
-                          type="button"
-                          onClick={() => handleStudioUpdate('cheekType', cheekType)}
-                          className={`flex flex-col items-center gap-2 p-3.5 rounded-2xl border-2 transition text-center ${isSelected
-                            ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
-                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                            }`}
-                        >
-                          <MonsterAvatar config={{ ...monster, cheekType }} size={50} />
-                          <span className={`text-xs font-bold ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
-                            {cheekLabels[cheekType]}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB: PATTERNS */}
-            {activeStudioTab === 'patterns' && (
-              <div className="space-y-4">
-                <h3 className="text-xs font-black text-slate-700 uppercase tracking-wider">Choose Body Pattern</h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {MONSTER_OPTIONS.patterns.map((pattern) => {
-                    const isSelected = monster.pattern === pattern;
-                    return (
-                      <button
-                        key={pattern}
-                        type="button"
-                        onClick={() => handleStudioUpdate('pattern', pattern)}
-                        className={`flex flex-col items-center gap-2 p-4 rounded-2xl border-2 transition text-center ${isSelected
-                          ? 'bg-purple-50 border-purple-500 ring-2 ring-purple-200 shadow-sm'
-                          : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
-                          }`}
-                      >
-                        <MonsterAvatar config={{ ...monster, pattern }} size={56} />
-                        <span className={`text-xs font-bold ${isSelected ? 'text-purple-900' : 'text-slate-700'}`}>
-                          {patternLabels[pattern]}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
           </div>
 
